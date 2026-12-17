@@ -36,40 +36,49 @@ flowchart LR
 - All external payloads (OpenRouter catalogue, LLM JSON extraction, form submissions) are validated server-side with **Zod**.
 - Public `/report/[id]` routes read only an explicit public allowlist projection (never emails, company names, raw prompts, or uploaded files).
 
-### 3. Catalogue Architecture
-- **Canonical Models**: Underlying model identity (`creator`, `modelId`, `version`, `aliases`, `lifecycleStatus`).
-- **Model Offerings**: Specific ways to access a model (`hostProvider`, `endpoint`, `apiSurface`, `inputModalities`, `outputModalities`, `contextWindow`, `maxOutputTokens`, and capabilities typed as `true | false | 'unknown'`).
-- **Why separated**: A router rate (e.g., OpenRouter) or third-party host differs in pricing, cache rules, batch availability, and strict JSON/tool support from a direct provider API.
-- **Staging vs. Verified**: Imported candidate records enter a staging layer with anomaly checks (duplicates, missing rates, large price swings) and never overwrite the last verified snapshot silently.
+### 3. Catalogue & Import Workflow (Stage 01)
+- **Canonical Models (`src/lib/catalog/types.ts`)**: Underlying model identity (`id`, `creator`, `modelName`, `version`, `aliases`, `isOpenWeight`, `lifecycleStatus`).
+- **Model Offerings**: Specific endpoints (`hostProvider`, `providerModelId`, `endpointName`, `endpoint`, `endpointTag`, `serviceTier`, `quantization`, `apiSurface`, `inputModalities`, `outputModalities`, `contextWindow`, `maxOutputTokens`, tri-state capabilities `true | false | 'unknown'`, and `rawMetadata`).
+- **Creator vs. Host Separation**: `creator` is extracted from canonical model identity (e.g. `meta-llama`, `deepseek`), whereas `hostProvider` comes from endpoint provider metadata (e.g. `groq`, `together`, `deepinfra`) or `openrouter` for router-level records. Open-weight status comes from explicit upstream metadata (`is_open_weight`) rather than creator assumptions.
+- **Import Workflow (`src/lib/catalog/openrouter.ts`)**:
+  1. Fetches public `GET https://openrouter.ai/api/v1/models` with timeout/HTTP/429 handling (no API key).
+  2. Validates each raw record independently with `OpenRouterRawModelSchema` so malformed items are quarantined without dropping valid records.
+  3. Selectively fetches endpoint-level details (`links.details`) for target/open-weight families with bounded concurrency and per-request timeouts.
+  4. Normalizes records and runs `stageCatalogRecords` (`src/lib/catalog/staging.ts`) to deduplicate, compute snapshot diffs, and flag price changes or suspicious anomalies.
+  5. Falls back to `data/fixtures/openrouter-sample.json` on outage while `selectActiveVerifiedSnapshot` ensures unverified/failed runs never overwrite the last verified snapshot.
 
-### 4. Pricing Data
-- All prices are stored in original currency/unit alongside normalized **USD per 1M tokens** (`input`, `output`, `cachedInput`, `cacheWrite`, `batch`), `effectiveDate`, `sourceUrl`, and `verificationStatus`.
-- Missing or unverified pricing remains `unknown` — never coerced to `0`.
-- Direct-provider rates and router-hosted rates are stored separately and traced to `PRICING_SOURCES.md`.
+### 4. Pricing Normalization & Verification Statuses (`src/lib/catalog/pricing.ts`)
+- **Decimal-safe scaling**: `shiftDecimalString` shifts decimal places via string manipulation (bounded exponent range `<= 300`) to avoid IEEE-754 drift (e.g. `0.00000029` -> `0.29`), while rejecting positive underflow to `0` (`1e-330`) as `suspicious`.
+- **Preservation**: Original raw strings (`originalValues`), exact normalized decimal strings (`exactDecimalStrings`), and `originalBillingUnit` are preserved alongside numeric `USD per 1M tokens`.
+- **Non-token separation**: `request`, `image`, and `web_search` fees live in `nonTokenCharges` in flat USD and are never multiplied by `1,000,000`.
+- **Missing vs. explicit zero**: Missing/`null`/empty inputs stay `unknown` (`null`), distinguishable from explicit `"0"` (e.g. `:free` or request-only models).
+- **Verification statuses**: `verified_official`, `candidate_router`, `pending_verification`, `unknown`, and `suspicious`. Router-imported records default to `candidate_router` (or `unknown`/`suspicious`/`pending_verification` when unpriced/anomalous) and are never promoted to `verified_official` automatically.
 
-### 5. Deterministic Cost Engine (Planned: Stages 02 & 04)
+### 5. Staging & Anomaly Handling (`src/lib/catalog/staging.ts`)
+- Tracks added canonical models, added offerings, missing offerings, duplicate model/offering IDs, and field-level price changes.
+- Flags suspicious changes (`paid_to_zero`, `zero_to_paid`, `>= 50%` price swings, billing-unit changes, or upstream negative sentinels like `-1`) for manual review.
+- Repeated imports of identical data produce `isIdempotentNoOp: true` with zero duplicate records.
+
+### 6. Deterministic Cost Engine (Planned: Stages 02 & 04)
 - Pure TypeScript library with zero database, network, browser, or LLM dependencies.
-- Computes baseline cost (honoring existing cache/batch usage when supplied), model downgrades gated by hard capabilities and task-specific quality tiers (`MODEL_TIERS.md`), compatible prompt caching/batching, traffic-partitioned routing, and Meterline's stated flat 20% committed-capacity assumption.
-- Enforces the accounting invariant: sum of marginal lever savings equals baseline cost minus final modeled cost (no double-counting).
+- Computes baseline cost, capability/tier-gated model downgrades (`MODEL_TIERS.md`), compatible prompt caching/batching, traffic-partitioned routing, and Meterline's stated flat 20% committed-capacity assumption without double-counting.
 
-### 6. AI Integration Boundary (Planned: Stage 05)
+### 7. AI Integration Boundary (Planned: Stage 05)
 - **Single allowed LLM use**: Turning plain-English workload descriptions (and optional short audio transcription) into structured workload drafts.
-- **Never used for**: Cost math, pricing lookup, or model ranking.
 - **Guardrails**: Server-only dedicated OpenRouter key, per-IP rate limiting, bounded input length, strict Zod validation, explicit inferred-field markers, automatic manual fallback on timeout/error/invalid JSON, and an atomic database-backed global daily spend ledger capped below **$5.00/day**.
 
-### 7. Database (Supabase Postgres)
-- Migrations live in `supabase/migrations/`.
-- Stage 01 defines `catalog_snapshots`, `canonical_models`, `model_offerings`, `pricing_rules`, `benchmark_results`, `prompt_guidelines`, and `staging_import_runs` with Row Level Security (RLS) enabled.
-- Later stages add immutable `reports`, private `leads`, and `rate_limits` / daily budget reservation tables.
+### 8. Database (Supabase Postgres)
+- Migrations live in `supabase/migrations/`:
+  - `0001_stage01_catalog.sql`: Initial tables (`catalog_snapshots`, `canonical_models`, `model_offerings`, `pricing_rules`, `benchmark_results`, `prompt_guidelines`, `staging_import_runs`) with RLS enabled.
+  - `0002_catalog_schema_alignment.sql`: Additive idempotent alignment adding `is_open_weight`, `endpoint_name`, `endpoint_tag`, `service_tier`, `quantization`, multi-tier uniqueness index on `model_offerings`, separated batch/reasoning/non-token pricing columns on `pricing_rules`, and `model_version` on `benchmark_results`.
 
-### 8. External Data Sources
-- **Public discovery**: `GET https://openrouter.ai/api/v1/models` (no API key required) + pinned LiteLLM cost-map revisions for cross-checking.
-- **Authoritative verification**: Official provider pricing and caching documentation (OpenAI, Anthropic, Google Gemini, Mistral, DeepSeek, Groq, Together AI) documented in `PRICING_SOURCES.md`.
-- **Benchmarks**: Permitted public leaderboards/reports (BFCL, SWE-bench, tau-bench, general instruction benchmarks) documented with version, harness, and reuse terms.
+### 9. External Data Sources & Known Limitations
+- **Public discovery**: `GET https://openrouter.ai/api/v1/models` and `/api/v1/models/:id/endpoints` (router/hosted candidate rates; not guaranteed direct-provider rates).
+- **Known Stage 01 limitations**: Direct-provider official pricing pages (`PRICING_SOURCES.md`) and benchmark scores (`MODEL_TIERS.md`) remain `pending_verification` / `unknown` until verified individually; time-band `overrides` in OpenRouter pricing are flagged in `notes` rather than expanded into time-of-day billing rules yet.
 
 ## Scaling to 10,000 Reports / Day
 
-1. **Catalogue caching**: Serve verified catalog snapshots from immutable in-memory/edge cache keyed by `snapshot_id` so report generation performs zero runtime external API calls.
-2. **Database efficiency**: Index `reports(id)` UUIDs, store normalized workload + engine output in validated `jsonb`, and separate write-heavy `rate_limits` / budget ledger updates via atomic Postgres RPCs.
+1. **Catalogue caching**: Serve verified catalog snapshots from immutable edge/memory cache keyed by `snapshot_id` so report generation performs zero runtime external API calls.
+2. **Database efficiency**: Index `reports(id)` UUIDs, store normalized workload + engine output in validated `jsonb`, and isolate write-heavy `rate_limits` / budget ledger updates via atomic Postgres RPCs.
 3. **Async side effects**: Keep report calculation synchronous and deterministic (<10ms), while offloading transactional emails (Resend) to a lightweight retry queue if volume warrants.
 4. **LLM cost protection**: Enforce atomic pre-request budget reservations on `/api/intake` so traffic spikes fail gracefully to the zero-cost manual form without exceeding the daily budget.

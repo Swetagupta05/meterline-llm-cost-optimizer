@@ -1,34 +1,22 @@
 # Build Log
 
-## Day 1 — 2026-12-16
-**Hours worked:** 0.5
-**Shipped today:** Initialized Next.js App Router + strict TypeScript + Tailwind CSS project skeleton, Supabase Stage 01 catalog migration, `.env.example`, GitHub Actions CI workflow, and Stage 01 architecture/provenance docs (`ARCHITECTURE.md`, `PRICING_SOURCES.md`, `MODEL_TIERS.md`). *(Will update at end of Day 1 sprint after Phases 2–3 complete.)*
-**Learned:** Separating canonical models from offerings early prevents conflating OpenRouter router pricing/capabilities with direct-provider guarantees; TypeScript `noUncheckedIndexedAccess` and explicit `unknown` union states keep missing prices from silently turning into `0`.
-**Stuck on:** None so far; direct-provider prices and benchmark scores remain `pending_verification` until live official source checks are executed.
-**Tomorrow:** Complete Stage 02 deterministic baseline cost engine and hand-checked arithmetic fixtures.
+## Day 1 — 2026-12-15
+**Hours worked:** 0
+**Shipped today:** No code or repository work completed today; assignment brief received and reviewed.
+**Learned:** Reviewed the six mandatory MVP features, required root documentation structure, and Stage 01 data-first architecture before initializing the repository.
+**Stuck on:** Nothing; setup scheduled for Day 2.
+**Tomorrow:** Initialize the GitHub repository, Next.js + strict TypeScript foundation, Supabase migrations, CI skeleton, and inspect the live public OpenRouter catalogue.
 
-## 2026-12-16 � OpenRouter Catalogue Research
+## Day 2 — 2026-12-16
+**Hours worked:** 1.5
+**Shipped today:** Initialized the Meterline Next.js App Router + strict TypeScript + Tailwind CSS project skeleton (`f2c5b6a`), Supabase Stage 01 SQL migration, `.env.example`, GitHub Actions CI workflow, initial documentation (`README.md`, `ARCHITECTURE.md`, `PRICING_SOURCES.md`, `MODEL_TIERS.md`), and completed live public OpenRouter catalogue research (`143a6ab`) inspecting 473 models and endpoint-level hosted offerings (Groq, Together, DeepInfra).
+**Learned:** OpenRouter model IDs identify the model creator rather than the inference host; endpoint-level responses carry separate `provider_name`, `tag`, `service_tier`, `quantization`, and `supports_implicit_caching` metadata; and request-based fees (`request`) must never be scaled as token prices.
+**Stuck on:** Stopped before building the normalized catalogue importer, staging diff, offline fixture, and CLI scripts.
+**Tomorrow:** Fix Phase 1A schema/pricing edge cases, align SQL migration `0002`, and complete the Stage 01 OpenRouter importer, staging diff, offline fixture, CLI commands, and automated tests.
 
-### Completed
-- Successfully fetched the public OpenRouter model catalogue without an API key.
-- Inspected 473 model records.
-- Identified the required model namespaces: OpenAI, Anthropic, Google, Mistral, DeepSeek and Meta.
-- Inspected model endpoint details and identified hosting-provider differences.
-- Verified example hosted offerings from Groq, Together and DeepInfra.
-- Inspected multiple DeepInfra service tiers and preserved their distinct pricing and endpoint tags.
-- Confirmed that model creator and hosting provider must be represented separately.
-
-### Important findings
-- OpenRouter model IDs do not reliably identify hosting providers.
-- Endpoint-level records contain provider, tag, service tier, quantization and pricing information.
-- Request-based pricing must not be confused with token-based pricing.
-- Original pricing values and source provenance must be preserved.
-
-### Pending
-- Implement normalized catalogue schemas.
-- Implement reusable OpenRouter importer and staging diff.
-- Add offline fixtures and automated validation tests.
-- Verify direct-provider pricing and benchmark evidence.
-
-### Status
-Research and API inspection completed. Importer implementation not yet completed.
+## Day 3 — 2026-12-17
+**Hours worked:** 2.0
+**Shipped today:** Fixed all Phase 1A review findings (`pricing.ts` bounded exponents, underflow-to-zero protection, `web_search`/`image`/extra-charge handling, exact decimal preservation; `normalize.ts` empty `canonical_slug` fallback, independent `endpointTag`/`serviceTier`/`quantization`, `endpointName` vs URL separation, `rawMetadata` and `isOpenWeight` preservation; `schemas.ts` `PromptGuidelineSchema` and `0`-limit tolerance). Added additive migration `supabase/migrations/0002_catalog_schema_alignment.sql`, staging/diff/idempotency module (`src/lib/catalog/staging.ts`), live + offline OpenRouter importer (`src/lib/catalog/openrouter.ts`), source-derived offline fixture (`data/fixtures/openrouter-sample.json`), CLI scripts (`scripts/import-openrouter.ts`, `scripts/inspect-catalog.ts`), and automated unit tests (`tests/catalog/`).
+**Learned:** Live OpenRouter `/api/v1/models` responses include `links.details` for endpoint lookup, inline `endpoints` route strings, `pricing.overrides` arrays for time-band rules, `discount` metadata on endpoints, and explicit `is_open_weight` booleans — verifying live payloads prevented `[object Object]` coercion and missing tier distinctions.
+**Stuck on:** Direct-provider official pricing pages and benchmark scores remain `pending_verification` / `unknown` for Stage 02/06 verification; Stage 01 importer keeps router-sourced rates cleanly separated as `candidate_router`.
+**Tomorrow:** Implement Stage 02 deterministic baseline cost engine (`validateWorkload`, `calculateListCost`, `getEligibleCandidates`, `rankCandidates`, `aggregateReport`) with hand-checked fixtures and verified official pricing for the six provider families.

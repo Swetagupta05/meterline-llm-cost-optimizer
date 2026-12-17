@@ -1,8 +1,8 @@
 # Model Quality Tiers & Benchmark Evidence
 
-Recommendations in Meterline are gated by task type, hard endpoint capabilities (`tool_calling`, `structured_output`, `modalities`, `context_window`), and traceable benchmark evidence. Models are grouped per task type into `high`, `adequate`, and `basic` tiers rather than a single universal score.
+Recommendations in Meterline are gated by task type, hard endpoint capabilities (`toolCalling`, `structuredOutput`, `inputModalities`, `outputModalities`, `contextWindow`), and traceable benchmark evidence. Models are grouped per task type into `high`, `adequate`, and `basic` tiers rather than a single universal score.
 
-> **Stage 01 Status:** Evidence schema and permissible source register are established below. Individual model tier placements and benchmark scores are marked `pending_verification` / `unknown` until verified directly from permitted public leaderboards and official model cards. No scores or tiers are fabricated.
+> **Stage 01 Status:** Domain schemas (`BenchmarkEvidenceSchema`, `PromptGuidelineSchema`), Supabase tables (`benchmark_results`, `prompt_guidelines`), and tri-state capability tracking (`true | false | unknown`) are implemented. Individual model tier placements and benchmark scores remain `pending_verification` / `unknown` until verified directly from permitted public leaderboards and official model cards. No scores or tiers are fabricated.
 
 ## Benchmark Evidence Sources & Provenance Rules
 
@@ -18,13 +18,13 @@ Recommendations in Meterline are gated by task type, hard endpoint capabilities 
 
 > **Restricted Dataset Rule:** External APIs with internal-use-only terms (e.g., Artificial Analysis free tier) must never be republished in public catalogues or reports.
 
-## Task-Specific Tier Registry (Stage 01 — Pending Verification)
+## Task-Specific Tier Registry (Stage 01 — Catalogue Coverage Verified, Tiers Pending Verification)
 
-| Provider Family | Model Tier Slot | Canonical Model ID | Quality Tiers by Task | Verification Status |
+| Provider / Creator Family | OpenRouter Catalogue Coverage | Hosted Open-Weight Coverage | Quality Tiers by Task | Verification Status |
 |---|---|---|---|---|
-| OpenAI | Flagship / Mid / Smallest | `pending_verification` | `unknown` | `pending_verification` |
-| Anthropic | Flagship / Mid / Smallest | `pending_verification` | `unknown` | `pending_verification` |
-| Google Gemini | Flagship / Mid / Smallest | `pending_verification` | `unknown` | `pending_verification` |
-| Mistral | Flagship / Mid / Smallest | `pending_verification` | `unknown` | `pending_verification` |
-| DeepSeek | Direct + Hosted Open-Weight | `pending_verification` | `unknown` | `pending_verification` |
-| Hosted Open-Weight (Groq / Together) | Flagship / Mid / Smallest | `pending_verification` | `unknown` | `pending_verification` |
+| `openai` | Present via OpenRouter discovery (`npm run catalog:import`) | N/A (proprietary) | `unknown` | `pending_verification` |
+| `anthropic` | Present via OpenRouter discovery | N/A (proprietary) | `unknown` | `pending_verification` |
+| `google` | Present via OpenRouter discovery | N/A (proprietary) | `unknown` | `pending_verification` |
+| `mistralai` | Present via OpenRouter discovery | Verified endpoint metadata (`mistral` / hosted endpoints where `is_open_weight=true`) | `unknown` | `pending_verification` |
+| `deepseek` | Present via OpenRouter discovery | Verified hosted offerings (`deepinfra`, `together`, etc.) | `unknown` | `pending_verification` |
+| `meta-llama` | Present via OpenRouter discovery | Verified hosted offerings (`groq`, `deepinfra`) | `unknown` | `pending_verification` |
