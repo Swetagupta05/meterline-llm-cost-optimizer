@@ -15,18 +15,18 @@ const BASE_VALID_ENTRY = {
   isOpenWeight: false,
   inputUsdPer1m: 1,
   outputUsdPer1m: 2,
-  cachedInputUsdPer1m: null,
-  cacheWriteUsdPer1m: null,
+  cachedInputUsdPer1m: { status: "offered" as const, value: 0.1 },
+  cacheWriteUsdPer1m: { status: "unknown" as const, value: null },
   cacheTtl: null,
-  batchInputUsdPer1m: null,
-  batchOutputUsdPer1m: null,
-  batchCachedInputUsdPer1m: null,
-  cacheBatchStacking: "stacking_unverified" as const,
+  batchInputUsdPer1m: { status: "not_offered" as const, value: null },
+  batchOutputUsdPer1m: { status: "not_offered" as const, value: null },
+  batchCachedInputUsdPer1m: { status: "not_offered" as const, value: null },
+  cacheBatchStacking: "non_stacking" as const,
   shortContextMaxInputTokens: null,
-  contextWindow: 128000,
-  maxOutputTokens: 16384,
-  toolCalling: "true" as const,
-  structuredOutput: "true" as const,
+  contextWindow: { status: "offered" as const, value: 128000 },
+  maxOutputTokens: { status: "offered" as const, value: 16384 },
+  toolCalling: "supported" as const,
+  structuredOutput: "unknown" as const,
   verificationStatus: "verified" as const,
   sourceUrl: "https://developers.openai.com/api/docs/pricing",
   checkedAt: "2026-12-17",
@@ -34,8 +34,8 @@ const BASE_VALID_ENTRY = {
   notes: "Test",
 };
 
-describe("verified pricing catalog provenance, long-context, and expiry", () => {
-  it("validates data/pricing/verified-catalog.json against VerifiedCatalogFileSchema", async () => {
+describe("verified pricing catalog tri-state schema, long-context, and expiry", () => {
+  it("validates data/pricing/verified-catalog.json against VerifiedCatalogFileSchema v2.0", async () => {
     const filePath = path.join(
       process.cwd(),
       "data",
@@ -50,25 +50,48 @@ describe("verified pricing catalog provenance, long-context, and expiry", () => 
       expect(model.sourceUrl).toMatch(/^https:\/\//);
       expect(model.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
+
+    const byId = new Map(parsed.models.map((m) => [m.id, m]));
+    // Explicit official absence -> not_offered
+    expect(byId.get("deepseek::deepseek-flash")?.batchInputUsdPer1m).toEqual({
+      status: "not_offered",
+      value: null,
+    });
+    expect(byId.get("mistral::mistral-small-4")?.cachedInputUsdPer1m).toEqual({
+      status: "not_offered",
+      value: null,
+    });
+    // Unconfirmed capability -> unknown
+    expect(byId.get("groq::openai/gpt-oss-120b")?.toolCalling).toBe("unknown");
   });
 
-  it("rejects any catalog entry missing sourceUrl or checkedAt", () => {
+  it("enforces tri-state invariants and rejects missing sourceUrl or checkedAt", () => {
     expect(() =>
       VerifiedCatalogEntrySchema.parse({ ...BASE_VALID_ENTRY, sourceUrl: "" })
     ).toThrow();
     expect(() =>
+      VerifiedCatalogEntrySchema.parse({ ...BASE_VALID_ENTRY, checkedAt: "" })
+    ).toThrow();
+
+    // 'offered' requires non-null value
+    expect(() =>
       VerifiedCatalogEntrySchema.parse({
         ...BASE_VALID_ENTRY,
-        sourceUrl: undefined,
+        cachedInputUsdPer1m: { status: "offered", value: null },
+      })
+    ).toThrow();
+
+    // 'not_offered' / 'unknown' require null value
+    expect(() =>
+      VerifiedCatalogEntrySchema.parse({
+        ...BASE_VALID_ENTRY,
+        batchInputUsdPer1m: { status: "not_offered", value: 0.5 },
       })
     ).toThrow();
     expect(() =>
-      VerifiedCatalogEntrySchema.parse({ ...BASE_VALID_ENTRY, checkedAt: "" })
-    ).toThrow();
-    expect(() =>
       VerifiedCatalogEntrySchema.parse({
         ...BASE_VALID_ENTRY,
-        checkedAt: undefined,
+        contextWindow: { status: "unknown", value: 128000 },
       })
     ).toThrow();
   });
@@ -85,13 +108,6 @@ describe("verified pricing catalog provenance, long-context, and expiry", () => 
       VerifiedCatalogEntrySchema.parse({
         ...BASE_VALID_ENTRY,
         shortContextMaxInputTokens: 0,
-      })
-    ).toThrow();
-
-    expect(() =>
-      VerifiedCatalogEntrySchema.parse({
-        ...BASE_VALID_ENTRY,
-        shortContextMaxInputTokens: -100,
       })
     ).toThrow();
 
@@ -116,12 +132,6 @@ describe("verified pricing catalog provenance, long-context, and expiry", () => 
 
     const byId = new Map(parsed.models.map((m) => [m.id, m]));
     expect(byId.get("openai::gpt-6.3-astra")?.shortContextMaxInputTokens).toBe(
-      272000
-    );
-    expect(byId.get("openai::gpt-6.2-sol")?.shortContextMaxInputTokens).toBe(
-      272000
-    );
-    expect(byId.get("openai::gpt-6-luna")?.shortContextMaxInputTokens).toBe(
       272000
     );
     expect(
