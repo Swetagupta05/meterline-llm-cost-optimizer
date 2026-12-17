@@ -71,6 +71,7 @@ flowchart LR
 - Migrations live in `supabase/migrations/`:
   - `0001_stage01_catalog.sql`: Initial tables (`catalog_snapshots`, `canonical_models`, `model_offerings`, `pricing_rules`, `benchmark_results`, `prompt_guidelines`, `staging_import_runs`) with RLS enabled.
   - `0002_catalog_schema_alignment.sql`: Additive idempotent alignment adding `is_open_weight`, `endpoint_name`, `endpoint_tag`, `service_tier`, `quantization`, multi-tier uniqueness index on `model_offerings`, separated batch/reasoning/non-token pricing columns on `pricing_rules`, and `model_version` on `benchmark_results`.
+  - `0003_reports_leads_security.sql`: Prepared migration for `reports`, `leads`, `rate_limits`, and `budget_ledger` with deny-all `anon` RLS policies and atomic Postgres RPCs (see `docs/SECURITY.md`). `TODO(user):` Apply migrations and verify live Supabase deployment on Day 5.
 
 ### 9. External Data Sources & Known Limitations
 - **Public discovery**: `GET https://openrouter.ai/api/v1/models` and `/api/v1/models/:id/endpoints` (router/hosted candidate rates; not guaranteed direct-provider rates).

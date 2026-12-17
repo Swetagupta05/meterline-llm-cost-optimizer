@@ -28,3 +28,5 @@ Recommendations in Meterline are gated by task type, hard endpoint capabilities 
 | `mistralai` | Present via OpenRouter discovery | Verified endpoint metadata (`mistral` / hosted endpoints where `is_open_weight=true`) | `unknown` | `pending_verification` |
 | `deepseek` | Present via OpenRouter discovery | Verified hosted offerings (`deepinfra`, `together`, etc.) | `unknown` | `pending_verification` |
 | `meta-llama` | Present via OpenRouter discovery | Verified hosted offerings (`groq`, `deepinfra`) | `unknown` | `pending_verification` |
+
+> `TODO(user):` Populate task-specific `high` / `adequate` / `basic` tier placements and cited public benchmark scores (BFCL, SWE-bench Verified, tau-bench, IFEval/LiveBench) before finalizing Day 4 engine recommendations. Document any judgment calls per placement.

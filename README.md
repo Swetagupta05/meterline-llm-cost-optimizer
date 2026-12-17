@@ -55,8 +55,9 @@ See `.env.example` for all required variables. Stage 01's public catalogue impor
 
 ## Screenshots & Demo Video
 
-- Live deployed URL: *Pending Stage 11 deployment*
-- Screenshots & demo video: *Pending UI stages (Stages 03–07)*
+- Live deployed URL: `TODO(user): Add live Vercel URL after Day 4/6 deployment`
+- Screenshots (3+): `TODO(user): Add 3+ screenshots after UI stages`
+- Demo video link: `TODO(user): Add demo video link on Day 6`
 
 ## Decisions
 
