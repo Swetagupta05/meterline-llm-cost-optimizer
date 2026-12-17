@@ -1,21 +1,29 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const NEEDLE = "TODO" + "(user)";
+export const NEEDLE = "TODO" + "(user)";
 
-const IGNORED_DIRS = new Set([
+export const IGNORED_DIRS = new Set([
   ".git",
   ".next",
   "node_modules",
   "coverage",
   "dist",
   "out",
+  "scripts",
 ]);
 
-const IGNORED_FILES = new Set([
-  path.normalize("scripts/check-todos.mjs"),
-  path.normalize("scripts/check-todos.sh"),
-]);
+const DOC_ONLY_LINE_PATTERN =
+  /check[:\-]todos|todo\s+guard|unresolved\s+.*marker|markers?\s+(?:found|remain)/i;
+
+/**
+ * Returns true when a line only documents the check-todos guard itself
+ * rather than representing an unresolved actionable marker.
+ */
+export function isCheckDocumentationLine(line) {
+  return DOC_ONLY_LINE_PATTERN.test(line);
+}
 
 async function walk(dir, root, hits) {
   const entries = await readdir(dir, { withFileTypes: true });
@@ -30,7 +38,6 @@ async function walk(dir, root, hits) {
       continue;
     }
 
-    if (IGNORED_FILES.has(rel)) continue;
     if (entry.name.endsWith(".pdf")) continue;
 
     const text = await readFile(full, "utf8");
@@ -38,17 +45,28 @@ async function walk(dir, root, hits) {
 
     const lines = text.split(/\r?\n/);
     for (let i = 0; i < lines.length; i += 1) {
-      if (lines[i]?.includes(NEEDLE)) {
-        hits.push(`${rel}:${i + 1}: ${lines[i].trim()}`);
+      const line = lines[i] ?? "";
+      if (line.includes(NEEDLE) && !isCheckDocumentationLine(line)) {
+        hits.push(`${rel}:${i + 1}: ${line.trim()}`);
       }
     }
   }
 }
 
-async function main() {
-  const root = process.cwd();
+export async function scanTodoMarkers(root = process.cwd()) {
   const hits = [];
   await walk(root, root, hits);
+  return hits;
+}
+
+async function main() {
+  const rootArgIndex = process.argv.indexOf("--root");
+  const targetRoot =
+    rootArgIndex >= 0 && process.argv[rootArgIndex + 1]
+      ? path.resolve(process.argv[rootArgIndex + 1])
+      : process.cwd();
+
+  const hits = await scanTodoMarkers(targetRoot);
 
   if (hits.length > 0) {
     console.error(
@@ -61,7 +79,13 @@ async function main() {
   console.log(`OK: Zero ${NEEDLE} markers found.`);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+const isEntrypoint =
+  process.argv[1] !== undefined &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntrypoint) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

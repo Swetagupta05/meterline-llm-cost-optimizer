@@ -60,7 +60,7 @@
 2. **Complete All 13 Root Markdown Docs**:
    - Finalize `README.md` (with live URL, **3+ screenshots**, **demo video link**, 5 trade-offs), `ARCHITECTURE.md`, `TESTS.md`, `RETRO.md` (5 answers, 150–400w each), `BUILD_LOG.md` (Day 6 entry + fill in real hours), `GTM.md`, `UNIT_ECONOMICS.md`, `CUSTOMER_CONVERSATIONS.md`, `LANDING_COPY.md`, `METRICS.md`, `PRICING_SOURCES.md`, `MODEL_TIERS.md`, `PROMPTS.md`.
 3. **Final Verification & Submission**:
-   - Run pre-submission TODO guard (`npm run check:todos` or `./scripts/check-todos.sh`) and confirm zero unresolved `TODO` markers remain anywhere in the repo.
+   - Run pre-submission TODO guard (`npm run check:todos` or `./scripts/check-todos.sh`) and confirm zero unresolved `TODO(user)` markers remain anywhere in the repo (excluding `scripts/` and check-todos documentation lines).
    - Verify `git log --pretty=format:"%ad" --date=short | sort -u | wc -l >= 5`.
    - Commit & push final changes to `main` (distinct date #5); confirm green GitHub Actions CI.
    - Submit **one** Google Form response before **11:59 PM IST**.

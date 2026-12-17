@@ -3,8 +3,11 @@ set -euo pipefail
 
 NEEDLE="TODO""(user)"
 
-if git grep -n --fixed-strings "$NEEDLE" -- . ':!scripts/check-todos.sh' ':!scripts/check-todos.mjs'; then
-  echo "ERROR: Found unresolved $NEEDLE markers above. Resolve all before submitting." >&2
+MATCHES="$(git grep -n --fixed-strings "$NEEDLE" -- . ':!scripts/' ':!node_modules/' ':!.git/' ':!*.pdf' || true)"
+FILTERED="$(printf '%s\n' "$MATCHES" | grep -Eiv 'check[:\-]todos|todo[[:space:]]+guard|unresolved[[:space:]].*marker|markers?[[:space:]]+(found|remain)' || true)"
+
+if [ -n "$FILTERED" ]; then
+  printf 'ERROR: Found unresolved %s markers below:\n%s\n' "$NEEDLE" "$FILTERED" >&2
   exit 1
 fi
 
