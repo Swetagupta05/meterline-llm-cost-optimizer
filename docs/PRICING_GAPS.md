@@ -30,3 +30,9 @@ Every item below was either not present in the static/Markdown official provider
 ## 4. DeepSeek (`deepseek-flash`, `deepseek-v4-pro`)
 - **Official source:** https://api-docs.deepseek.com/quick_start/pricing/
 - **Note:** Official page documents peak vs. off-peak (50% off during non-peak UTC hours). `verified-catalog.json` conservatively stores **peak** rates; confirm if you want an explicit time-band assumption or keep peak conservative. `cacheTtl` duration is not published on the pricing page (`null`).
+
+## 5. Expiring Promotional / Scheduled Rate Changes (Within 30 Days of `checkedAt`)
+- **`google::gemini-4-carbon`** (`validUntil: 2027-01-12` — 26 days from `checkedAt: 2026-12-17`)
+- **`google::gemini-4-hydrogen`** (`validUntil: 2027-01-12` — 26 days from `checkedAt: 2026-12-17`)
+- **Official source:** https://ai.google.dev/gemini-api/docs/pricing and https://ai.google.dev/gemini-api/docs/caching
+- **Why flagged:** Official Google Gemini docs warn that starting **January 12, 2027**, cache writes on all Gemini 4 models will change to `1.25x` the service tier's base input rate with a default minimum 5-minute TTL. Refresh `verified-catalog.json` on or before `2027-01-12`.

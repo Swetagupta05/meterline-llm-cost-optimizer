@@ -26,6 +26,7 @@ export const VerifiedCatalogEntrySchema = z.object({
     "non_stacking",
     "stacking_unverified",
   ]),
+  shortContextMaxInputTokens: z.number().int().positive().nullable(),
   contextWindow: z.number().int().positive().nullable(),
   maxOutputTokens: z.number().int().positive().nullable(),
   toolCalling: z.enum(["true", "false", "unknown"]),
@@ -33,6 +34,10 @@ export const VerifiedCatalogEntrySchema = z.object({
   verificationStatus: z.enum(["verified", "unverified"]),
   sourceUrl: z.string().url(),
   checkedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD"),
+  validUntil: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Expected YYYY-MM-DD")
+    .nullable(),
   notes: z.string(),
 });
 

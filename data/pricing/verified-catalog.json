@@ -18,6 +18,7 @@
       "batchOutputUsdPer1m": 20.0,
       "batchCachedInputUsdPer1m": 0.2,
       "cacheBatchStacking": "verified_stacking",
+      "shortContextMaxInputTokens": 272000,
       "contextWindow": 1050000,
       "maxOutputTokens": 128000,
       "toolCalling": "true",
@@ -25,6 +26,7 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://developers.openai.com/api/docs/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Short context rates (<=272K input tokens). Long context (>272K): $16 in / $60 out / $0.80 cached. Batch table explicitly lists $0.20 cached batch input."
     },
     {
@@ -43,6 +45,7 @@
       "batchOutputUsdPer1m": 5.0,
       "batchCachedInputUsdPer1m": 0.05,
       "cacheBatchStacking": "verified_stacking",
+      "shortContextMaxInputTokens": 272000,
       "contextWindow": 1050000,
       "maxOutputTokens": 128000,
       "toolCalling": "true",
@@ -50,6 +53,7 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://developers.openai.com/api/docs/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Short context rates (<=272K input tokens). Long context (>272K): $4 in / $15 out / $0.20 cached. Batch table explicitly lists $0.05 cached batch input."
     },
     {
@@ -68,6 +72,7 @@
       "batchOutputUsdPer1m": 0.25,
       "batchCachedInputUsdPer1m": 0.005,
       "cacheBatchStacking": "verified_stacking",
+      "shortContextMaxInputTokens": 272000,
       "contextWindow": 1050000,
       "maxOutputTokens": 128000,
       "toolCalling": "true",
@@ -75,6 +80,7 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://developers.openai.com/api/docs/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Short context rates (<=272K input tokens). Chat Completions supports function calling only with reasoning_effort='none'; Responses API supports full tool calling."
     },
     {
@@ -93,6 +99,7 @@
       "batchOutputUsdPer1m": 10.0,
       "batchCachedInputUsdPer1m": 0.1,
       "cacheBatchStacking": "verified_stacking",
+      "shortContextMaxInputTokens": null,
       "contextWindow": 1000000,
       "maxOutputTokens": 128000,
       "toolCalling": "true",
@@ -100,6 +107,7 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Anthropic batch-processing docs confirm Message Batches (50% off) stack with prompt caching, though cache hits in async batches are best-effort."
     },
     {
@@ -118,6 +126,7 @@
       "batchOutputUsdPer1m": 5.0,
       "batchCachedInputUsdPer1m": 0.05,
       "cacheBatchStacking": "verified_stacking",
+      "shortContextMaxInputTokens": null,
       "contextWindow": 1000000,
       "maxOutputTokens": 128000,
       "toolCalling": "true",
@@ -125,6 +134,7 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Cache hits priced at 0.05x base input ($0.10/1M); Message Batches stack with prompt caching."
     },
     {
@@ -143,6 +153,7 @@
       "batchOutputUsdPer1m": 0.25,
       "batchCachedInputUsdPer1m": 0.005,
       "cacheBatchStacking": "verified_stacking",
+      "shortContextMaxInputTokens": 100000,
       "contextWindow": 1000000,
       "maxOutputTokens": 128000,
       "toolCalling": "true",
@@ -150,6 +161,7 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://platform.claude.com/docs/en/about-claude/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Rates apply for prompts up to 100,000 tokens; prompts >100,000 tokens bill at $0.50 in / $2.50 out / $0.05 cache read."
     },
     {
@@ -168,6 +180,7 @@
       "batchOutputUsdPer1m": 10.0,
       "batchCachedInputUsdPer1m": 0.1,
       "cacheBatchStacking": "verified_stacking",
+      "shortContextMaxInputTokens": null,
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
       "toolCalling": "true",
@@ -175,7 +188,8 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://ai.google.dev/gemini-api/docs/pricing",
       "checkedAt": "2026-12-17",
-      "notes": "Paid tier only. Synchronous max output 65,536 (up to 1,048,576 with long decode). Caching docs confirm full cache discount applies on Batch tier."
+      "validUntil": "2027-01-12",
+      "notes": "Paid tier only. Synchronous max output 65,536 (up to 1,048,576 with long decode). Caching docs confirm full cache discount applies on Batch tier; 1.25x Gemini 4 cache-write pricing takes effect 2027-01-12."
     },
     {
       "id": "google::gemini-4-hydrogen",
@@ -193,6 +207,7 @@
       "batchOutputUsdPer1m": 3.75,
       "batchCachedInputUsdPer1m": 0.0375,
       "cacheBatchStacking": "verified_stacking",
+      "shortContextMaxInputTokens": null,
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
       "toolCalling": "true",
@@ -200,7 +215,8 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://ai.google.dev/gemini-api/docs/pricing",
       "checkedAt": "2026-12-17",
-      "notes": "Paid tier rates. Caching docs confirm full cache discount applies on Batch tier."
+      "validUntil": "2027-01-12",
+      "notes": "Paid tier rates. Caching docs confirm full cache discount applies on Batch tier; 1.25x Gemini 4 cache-write pricing takes effect 2027-01-12."
     },
     {
       "id": "google::gemini-3.5-flash-lite",
@@ -218,6 +234,7 @@
       "batchOutputUsdPer1m": 1.25,
       "batchCachedInputUsdPer1m": 0.015,
       "cacheBatchStacking": "verified_stacking",
+      "shortContextMaxInputTokens": null,
       "contextWindow": 1048576,
       "maxOutputTokens": 65536,
       "toolCalling": "true",
@@ -225,6 +242,7 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://ai.google.dev/gemini-api/docs/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Explicit context caching carries $1.00/1M tokens/hour storage fee."
     },
     {
@@ -243,6 +261,7 @@
       "batchOutputUsdPer1m": null,
       "batchCachedInputUsdPer1m": null,
       "cacheBatchStacking": "stacking_unverified",
+      "shortContextMaxInputTokens": null,
       "contextWindow": null,
       "maxOutputTokens": null,
       "toolCalling": "unknown",
@@ -250,6 +269,7 @@
       "verificationStatus": "unverified",
       "sourceUrl": "https://docs.mistral.ai/inference/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Standard & cached input ($0.70/$0.07/$2.10) observed on official pricing page; batch tab, cache TTL/write, context limits, and capability flags were JS-rendered/unfetched -> listed in docs/PRICING_GAPS.md."
     },
     {
@@ -268,6 +288,7 @@
       "batchOutputUsdPer1m": null,
       "batchCachedInputUsdPer1m": null,
       "cacheBatchStacking": "stacking_unverified",
+      "shortContextMaxInputTokens": null,
       "contextWindow": null,
       "maxOutputTokens": null,
       "toolCalling": "unknown",
@@ -275,6 +296,7 @@
       "verificationStatus": "unverified",
       "sourceUrl": "https://docs.mistral.ai/inference/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Standard rates ($0.15/$0.60) observed; cached input shown as '-'; batch rates, context limits, and capabilities listed in docs/PRICING_GAPS.md."
     },
     {
@@ -293,6 +315,7 @@
       "batchOutputUsdPer1m": null,
       "batchCachedInputUsdPer1m": null,
       "cacheBatchStacking": "stacking_unverified",
+      "shortContextMaxInputTokens": null,
       "contextWindow": null,
       "maxOutputTokens": null,
       "toolCalling": "unknown",
@@ -300,6 +323,7 @@
       "verificationStatus": "unverified",
       "sourceUrl": "https://docs.mistral.ai/inference/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Standard rates ($0.10/$0.10) observed for Ministral 3 (3B); batch rates, context limits, and capabilities listed in docs/PRICING_GAPS.md."
     },
     {
@@ -318,6 +342,7 @@
       "batchOutputUsdPer1m": null,
       "batchCachedInputUsdPer1m": null,
       "cacheBatchStacking": "non_stacking",
+      "shortContextMaxInputTokens": null,
       "contextWindow": 1000000,
       "maxOutputTokens": 384000,
       "toolCalling": "true",
@@ -325,6 +350,7 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://api-docs.deepseek.com/quick_start/pricing/",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Served by DeepSeek-V4.1-Flash-1214. Conservative peak rates shown ($0.30 miss / $0.006 hit / $1.20 out); off-peak hours (50% off): $0.15 / $0.003 / $0.60. No Batch API listed."
     },
     {
@@ -343,6 +369,7 @@
       "batchOutputUsdPer1m": null,
       "batchCachedInputUsdPer1m": null,
       "cacheBatchStacking": "non_stacking",
+      "shortContextMaxInputTokens": null,
       "contextWindow": 1000000,
       "maxOutputTokens": 384000,
       "toolCalling": "true",
@@ -350,6 +377,7 @@
       "verificationStatus": "verified",
       "sourceUrl": "https://api-docs.deepseek.com/quick_start/pricing/",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Served by DeepSeek-V4-Pro-0813. Conservative peak rates shown ($1.32 miss / $0.044 hit / $3.96 out); off-peak (50% off): $0.66 / $0.022 / $1.98. Official page lists only 2 direct IDs."
     },
     {
@@ -368,6 +396,7 @@
       "batchOutputUsdPer1m": 0.355,
       "batchCachedInputUsdPer1m": null,
       "cacheBatchStacking": "non_stacking",
+      "shortContextMaxInputTokens": null,
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
       "toolCalling": "unknown",
@@ -375,6 +404,7 @@
       "verificationStatus": "unverified",
       "sourceUrl": "https://console.groq.com/docs/models",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Pricing, 50% automatic prompt cache, 50% Batch API, and non-stacking rule verified on Groq docs; per-model tool/structured-output support flags not yet verified in docs/PRICING_GAPS.md."
     },
     {
@@ -393,6 +423,7 @@
       "batchOutputUsdPer1m": 0.18,
       "batchCachedInputUsdPer1m": null,
       "cacheBatchStacking": "non_stacking",
+      "shortContextMaxInputTokens": null,
       "contextWindow": 131072,
       "maxOutputTokens": 65536,
       "toolCalling": "unknown",
@@ -400,6 +431,7 @@
       "verificationStatus": "unverified",
       "sourceUrl": "https://console.groq.com/docs/models",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Pricing, 50% automatic prompt cache, 50% Batch API, and non-stacking rule verified on Groq docs; per-model tool/structured-output support flags listed in docs/PRICING_GAPS.md."
     },
     {
@@ -418,6 +450,7 @@
       "batchOutputUsdPer1m": null,
       "batchCachedInputUsdPer1m": null,
       "cacheBatchStacking": "non_stacking",
+      "shortContextMaxInputTokens": null,
       "contextWindow": 131072,
       "maxOutputTokens": 32768,
       "toolCalling": "unknown",
@@ -425,6 +458,7 @@
       "verificationStatus": "unverified",
       "sourceUrl": "https://console.groq.com/docs/models",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Groq docs list 'Contact Sales' for Developer Plan pricing on Llama 3.3 70B Enterprise; left null/unverified (OpenRouter lists Groq at $0.59/$0.79 as candidate_router)."
     },
     {
@@ -443,6 +477,7 @@
       "batchOutputUsdPer1m": null,
       "batchCachedInputUsdPer1m": null,
       "cacheBatchStacking": "stacking_unverified",
+      "shortContextMaxInputTokens": null,
       "contextWindow": null,
       "maxOutputTokens": null,
       "toolCalling": "unknown",
@@ -450,6 +485,7 @@
       "verificationStatus": "unverified",
       "sourceUrl": "https://www.together.ai/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Serverless input/cached/output ($0.24/$0.0048/$0.96) observed on Together pricing page; batch tab, context limits, and capability flags listed in docs/PRICING_GAPS.md."
     },
     {
@@ -468,6 +504,7 @@
       "batchOutputUsdPer1m": null,
       "batchCachedInputUsdPer1m": null,
       "cacheBatchStacking": "stacking_unverified",
+      "shortContextMaxInputTokens": null,
       "contextWindow": null,
       "maxOutputTokens": null,
       "toolCalling": "unknown",
@@ -475,6 +512,7 @@
       "verificationStatus": "unverified",
       "sourceUrl": "https://www.together.ai/pricing",
       "checkedAt": "2026-12-17",
+      "validUntil": null,
       "notes": "Serverless input/cached/output ($0.15/$0.03/$0.50) observed on Together pricing page; batch tab, context limits, and capability flags listed in docs/PRICING_GAPS.md."
     }
   ]
