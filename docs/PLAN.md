@@ -11,15 +11,17 @@
 ## Day 4 — Friday, Dec 18, 2026
 **Goal:** Verified data + Deterministic Engine + Manual Form + Results UI + First Live Deploy.
 
-1. **Resolve Pricing Gaps** (`docs/PRICING_GAPS.md` -> `data/pricing/verified-catalog.json`):
+1. **Apply Migrations `0001`–`0003` & Run DB/Key Setup (see `docs/DEPLOY.md`):**
+   - Apply `0001`, `0002`, and `0003_reports_leads_security.sql` on Supabase; run the `check_and_increment_rate_limit` and 10-concurrent-call `reserve_daily_llm_budget` smoke tests; set a hard `$5.00` credit limit on the dedicated OpenRouter key.
+2. **Resolve Pricing Gaps** (`docs/PRICING_GAPS.md` -> `data/pricing/verified-catalog.json`):
    - Manually verify Mistral batch/specs, Groq Llama/tool flags, and Together batch/limits in browser, or keep unverified entries excluded cleanly.
    - Populate verified benchmark tiers (`MODEL_TIERS.md`).
-2. **Deterministic Cost Engine** (`src/lib/engine/`):
+3. **Deterministic Cost Engine** (`src/lib/engine/`):
    - Implement `bigint` micro-dollar engine matching `docs/ENGINE_SPEC.md` (`routing -> downgrade -> caching -> batch -> Meterline 20%`).
    - Add `tests/engine/engine.test.ts` validating all 14 scenarios in `tests/engine/fixtures.json`.
-3. **Landing + Manual Multi-Workload Form (max 5) + Results Dashboard**:
+4. **Landing + Manual Multi-Workload Form (max 5) + Results Dashboard**:
    - Build `/` landing + manual workload editor (`localStorage`, zero-AI fallback, sliders + numeric inputs) + Results dashboard (headline savings, per-line 1-sentence reason, top-3 options, lever chart, single CTA with threshold message).
-4. **End-of-Day Checkpoint & Commit:**
+5. **End-of-Day Checkpoint & Commit:**
    - Run `lint`, `typecheck`, `test`, `build`. Deploy initial manual MVP to Vercel.
    - Commit & push to `main` (distinct date #3).
    - *Parallel user task:* Conduct Customer Interview #1 (and #2 if possible).
@@ -31,8 +33,8 @@
 ## Day 5 — Saturday, Dec 19, 2026
 **Goal:** Immutable Public Reports + Lead Email + Bounded AI Intake.
 
-1. **Apply Migration `0003` to Supabase & Configure `.env`**:
-   - Apply `0001`, `0002`, `0003_reports_leads_security.sql` on Supabase; verify RLS.
+1. **Verify Environment & Pre-Populated DB Schema (`0003` applied on Day 4):**
+   - Confirm Vercel `.env` variables match `docs/DEPLOY.md` and Supabase RLS is active.
 2. **Public Report Snapshot (`POST /api/reports` & `/report/[id]`)**:
    - Server-side engine recomputation, UUID v4 snapshot, generic workload labels (`Workload 1`), 404 handling, static OG/X meta tags.
    - Add public-projection privacy test (no PII or free-text labels).
@@ -58,6 +60,7 @@
 2. **Complete All 13 Root Markdown Docs**:
    - Finalize `README.md` (with live URL, **3+ screenshots**, **demo video link**, 5 trade-offs), `ARCHITECTURE.md`, `TESTS.md`, `RETRO.md` (5 answers, 150–400w each), `BUILD_LOG.md` (Day 6 entry + fill in real hours), `GTM.md`, `UNIT_ECONOMICS.md`, `CUSTOMER_CONVERSATIONS.md`, `LANDING_COPY.md`, `METRICS.md`, `PRICING_SOURCES.md`, `MODEL_TIERS.md`, `PROMPTS.md`.
 3. **Final Verification & Submission**:
+   - Run pre-submission TODO guard (`npm run check:todos` or `./scripts/check-todos.sh`) and confirm zero unresolved `TODO` markers remain anywhere in the repo.
    - Verify `git log --pretty=format:"%ad" --date=short | sort -u | wc -l >= 5`.
    - Commit & push final changes to `main` (distinct date #5); confirm green GitHub Actions CI.
    - Submit **one** Google Form response before **11:59 PM IST**.

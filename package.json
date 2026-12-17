@@ -12,7 +12,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "catalog:import": "tsx scripts/import-openrouter.ts",
-    "catalog:inspect": "tsx scripts/inspect-catalog.ts"
+    "catalog:inspect": "tsx scripts/inspect-catalog.ts",
+    "check:todos": "node scripts/check-todos.mjs"
   },
   "dependencies": {
     "next": "^15.3.0",

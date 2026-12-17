@@ -27,9 +27,32 @@
 
 ---
 
-## Pre-Deployment Steps
-1. Apply Supabase migrations in order (`0001_stage01_catalog.sql`, `0002_catalog_schema_alignment.sql`, `0003_reports_leads_security.sql`).
-2. Verify Resend sending domain or verified sender email.
-3. Create a dedicated OpenRouter API key with a hard spending limit matching `LLM_DAILY_BUDGET_USD=5.00`.
-4. Add all environment variables above in Vercel Project Settings -> Environment Variables.
-5. Deploy from `main` and verify `/`, manual calculation -> `/report/[id]`, incognito `/report/[id]` 404 & sanitization, `POST /api/leads` email delivery, and `POST /api/intake` fallback.
+## Day 4 (Dec 18) — Database & OpenRouter Setup Steps
+1. **Apply all Supabase migrations on Day 4 (Dec 18):** run `0001_stage01_catalog.sql`, `0002_catalog_schema_alignment.sql`, and **`0003_reports_leads_security.sql`** in order against your Supabase project.
+2. **Verify RLS:** confirm `anon` and `authenticated` roles receive permission denied / 0 rows on `reports`, `leads`, `rate_limits`, and `budget_ledger`.
+3. **Set a hard credit limit on the OpenRouter API key:**
+   - Create a dedicated OpenRouter key exclusively for Meterline.
+   - In OpenRouter Key Settings, configure a **hard daily/total credit limit** matching `LLM_DAILY_BUDGET_USD=5.00` (so even in a worst-case bug outside the app, OpenRouter rejects spend above the key cap).
+4. **Verify Resend sending domain** (or verified sender email) and set `EMAIL_FROM`.
+
+---
+
+## Postgres RPC Smoke-Test Checklist (Run After Applying `0003` on Day 4)
+
+- [ ] **`check_and_increment_rate_limit` smoke test:**
+  - Call `public.check_and_increment_rate_limit('test-ip-hash', 'intake', 60, 5)` 6 times in a row using `SUPABASE_SERVICE_ROLE_KEY`.
+  - Confirm calls 1–5 return `allowed = true` (`current_count` = `1..5`) and call 6 returns `allowed = false` (`current_count = 6`).
+- [ ] **`reserve_daily_llm_budget` single-call & cap-exhaustion smoke test:**
+  - Against a test UTC date (e.g., `'2099-01-01'`), reserve `4_500_000` micro-USD (`$4.50`) with `p_cap_micro_usd = 5_000_000` -> confirm `reserved = true`.
+  - Attempt another `600_000` micro-USD (`$0.60`) reservation -> confirm `reserved = false` and `total_reserved_micro_usd = 4_500_000`.
+- [ ] **`reserve_daily_llm_budget` 10-concurrent-calls race test near the cap:**
+  - Against a fresh test UTC date (e.g., `'2099-01-02'`) pre-seeded to `4_500_000` micro-USD (`$4.50`), fire **10 concurrent calls** (`Promise.all`) each requesting `100_000` micro-USD (`$0.10`) under `p_cap_micro_usd = 5_000_000`.
+  - Confirm **at most 5** calls return `reserved = true`, **at least 5** return `reserved = false`, and final `budget_ledger.reserved_micro_usd === 5_000_000` (never `> 5_000_000`).
+  - Clean up synthetic `'2099-01-*'` and `'test-ip-hash'` test rows afterwards.
+
+---
+
+## Vercel Deployment Steps
+1. Add all environment variables above in Vercel Project Settings -> Environment Variables (never prefix secrets with `NEXT_PUBLIC_`).
+2. Deploy from `main` (uses `vercel.json`).
+3. Verify live URL: `/`, manual calculation -> `/report/[id]`, incognito `/report/[id]` 404 & sanitization, `POST /api/leads` email delivery, and `POST /api/intake` fallback.
