@@ -2,7 +2,7 @@
 
 **Test runner:** `npm test` (`vitest run`)  
 **Minimum assignment requirement:** ≥ 8 automated tests (≥ 5 cost engine including non-double-counting; ≥ 2 LLM intake validation).  
-**Current implemented tests:** 22 Stage 01 catalogue/foundation tests + 5 verified-pricing tests + 3 reference-calculator sanity checks + 1 `check-todos` test = **31 passing** (plus 5 `it.todo` real-engine contracts marked **pending engine**).
+**Current implemented tests:** 22 Stage 01 catalogue/foundation tests + 6 verified-pricing tests + 8 engine/reference tests + 1 `check-todos` test = **37 passing** (`0` skipped).
 
 ---
 
@@ -15,16 +15,11 @@
 | `tests/catalog/normalize.test.ts` | Creator vs. host separation, empty `canonical_slug` fallback, tri-state `unknown` caps, tag/tier/quantization, Zod rejection | 4 | Stage 01 unit | `npx vitest run tests/catalog/normalize.test.ts` |
 | `tests/catalog/importer.test.ts` | Duplicate detection, price swings, idempotency, offline fallback, API outage/429 handling (mocked `fetch`) | 5 | Stage 01 unit | `npx vitest run tests/catalog/importer.test.ts` |
 | `tests/catalog/import-cli.test.ts` | Outage CLI snapshot preservation (`live` & `verified`), missing/empty/corrupt file handling | 4 | Stage 01 CLI | `npx vitest run tests/catalog/import-cli.test.ts` |
-| `tests/pricing/verified-catalog.test.ts` | Validates `data/pricing/verified-catalog.json` (`v2.0` tri-state), rejects missing `sourceUrl`/`checkedAt`, checks explicit `"not_offered"` vs `"unknown"`, validates `shortContextMaxInputTokens`, and verifies 30-day `validUntil` reporting in `docs/PRICING_GAPS.md` | 5 | Pricing data | `npx vitest run tests/pricing/verified-catalog.test.ts` |
+| `tests/pricing/verified-catalog.test.ts` | Validates `data/pricing/verified-catalog.json` (`v2.0` tri-state), fails on duplicate JSON keys / duplicate IDs, rejects missing `sourceUrl`/`checkedAt`, verifies `shortContextMaxInputTokens`, Gemini `cacheWrite` (`1.0x`), `validUntilAppliesTo`, and `cacheStorageUsdPer1mPerHour` | 6 | Pricing data | `npx vitest run tests/pricing/verified-catalog.test.ts` |
 | `tests/scripts/check-todos.test.ts` | Tests `scripts/check-todos.mjs` directory/doc filtering and marker decrement (`2 -> 1 -> 0`) | 1 | Tooling CLI | `npx vitest run tests/scripts/check-todos.test.ts` |
-| `tests/engine/invariants.test.ts` | **Reference sanity check (not real engine):** checks `tests/engine/fixtures.json` (15 scenarios + `EngineAssumptions`) against `scripts/reference-calc.ts` | 3 pass, 5 `it.todo` | Reference sanity check | `npx vitest run tests/engine/invariants.test.ts` |
+| `tests/engine/invariants.test.ts` | Runs real `computeReport()` (`src/lib/engine/`) across all 15 fixtures + requirement-based gating codes, long-context cap, runtime `validUntilAppliesTo` expiry, low-traffic cache rule, and explicit `EngineAssumptions` parameter changes (plus 3 reference sanity checks) | 8 | Stage 02 engine + Ref sanity | `npx vitest run tests/engine/invariants.test.ts` |
 
-### Pending Tests (`it.todo` / Planned for Days 4–5)
-- `tests/engine/invariants.test.ts` (**pending engine** — `it.todo`): Run real deterministic engine with explicit `EngineAssumptions` against all 15 scenarios in `tests/engine/fixtures.json` and enforce exact output + lever-sum invariant.
-- `tests/engine/invariants.test.ts` (**pending engine** — `it.todo`): Apply requirement-based gating (`verificationStatus` is display-only; exclude only when workload-required fields are `"unknown"` / `"not_offered"` / `"not_supported"` / insufficient, with exact reason codes).
-- `tests/engine/invariants.test.ts` (**pending engine** — `it.todo`): Verify long-context exclusion (`avgInputTokens > shortContextMaxInputTokens` -> `"long_context_pricing_unverified"`).
-- `tests/engine/invariants.test.ts` (**pending engine** — `it.todo`): Verify runtime `validUntil` expiry rule (`runDate > validUntil` -> expiring fields treated as `"unknown"` and `pricingMayHaveChanged` warning).
-- `tests/engine/invariants.test.ts` (**pending engine** — `it.todo`): Verify conservative low-traffic cache rule (`requestsPerMonth < 1000` or `repeatedPrefixTokens < 1024` -> `$0` caching savings).
+### Pending Tests (Planned for Day 5)
 - `TODO(user)`: Add `tests/intake/intake.test.ts` covering valid multi-workload JSON, malformed JSON fallback, unknown model ID remapping, and `$5/day` budget cap concurrency (Day 5).
 
 ---
