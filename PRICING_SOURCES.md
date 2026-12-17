@@ -33,15 +33,15 @@ Remaining unverified fields for manual check: [docs/PRICING_GAPS.md](file:///c:/
 
 ## Google Gemini (`verified_stacking` for Cache + Batch)
 - `gemini-4-carbon`: input $4.00 / output $20.00 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
-- Context caching (`gemini-4-carbon`): implicit only, read $0.20 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
+- Context caching (`gemini-4-carbon`): write 1.0x ($4.00/1M through `2027-01-12`, rises to 1.25x from `2027-01-12`, tracked per-field via `validUntilAppliesTo: ["cacheWriteUsdPer1m"]`), read $0.20 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
 - Batch (`gemini-4-carbon`): input $2.00 / output $10.00 / cached $0.10 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
 - `gemini-4-hydrogen`: input $1.50 / output $7.50 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
-- Context caching (`gemini-4-hydrogen`): implicit only, read $0.075 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
+- Context caching (`gemini-4-hydrogen`): write 1.0x ($1.50/1M through `2027-01-12`, rises to 1.25x from `2027-01-12`, tracked per-field via `validUntilAppliesTo: ["cacheWriteUsdPer1m"]`), read $0.075 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
 - Batch (`gemini-4-hydrogen`): input $0.75 / output $3.75 / cached $0.0375 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
 - `gemini-3.5-flash-lite`: input $0.30 / output $2.50 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
-- Context caching (`gemini-3.5-flash-lite`): read $0.03 per 1M tokens (+ $1.00/1M tokens/hour storage) — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
+- Context caching (`gemini-3.5-flash-lite`): read $0.03 per 1M tokens + `cacheStorageUsdPer1mPerHour` $1.00/1M tokens/hour (explicit caching excluded in deterministic engine with `EXCLUDED_EXPLICIT_CACHE_STORAGE_FEE` unless duration is modelled) — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
 - Batch (`gemini-3.5-flash-lite`): input $0.15 / output $1.25 / cached $0.015 per 1M tokens — https://ai.google.dev/gemini-api/docs/pricing — checked `2026-12-17`
-- **Cache + Batch rule:** https://ai.google.dev/gemini-api/docs/caching confirms Gemini 4 and Gemini 3.x Flash apply full cache discounts on Batch tier (`verified_stacking`). Note: 1.25x cache write pricing on Gemini 4 is scheduled starting Jan 12, 2027.
+- **Cache + Batch rule:** https://ai.google.dev/gemini-api/docs/caching confirms Gemini 4 and Gemini 3.x Flash apply full cache discounts on Batch tier (`verified_stacking`). Note: `1.25x` cache write pricing on Gemini 4 takes effect starting `2027-01-12`.
 
 ## Mistral (`stacking_unverified` — treated as non-stacking)
 - `mistral-large-4`: input $0.70 / output $2.10 / cached input $0.07 per 1M tokens — https://docs.mistral.ai/inference/pricing — checked `2026-12-17`

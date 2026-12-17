@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  findDuplicateJsonKeys,
   VerifiedCatalogEntrySchema,
   VerifiedCatalogFileSchema,
 } from "@/lib/pricing/verified-schema";
@@ -17,6 +18,7 @@ const BASE_VALID_ENTRY = {
   outputUsdPer1m: 2,
   cachedInputUsdPer1m: { status: "offered" as const, value: 0.1 },
   cacheWriteUsdPer1m: { status: "unknown" as const, value: null },
+  cacheStorageUsdPer1mPerHour: { status: "not_offered" as const, value: null },
   cacheTtl: null,
   batchInputUsdPer1m: { status: "not_offered" as const, value: null },
   batchOutputUsdPer1m: { status: "not_offered" as const, value: null },
@@ -31,6 +33,7 @@ const BASE_VALID_ENTRY = {
   sourceUrl: "https://developers.openai.com/api/docs/pricing",
   checkedAt: "2026-12-17",
   validUntil: null,
+  validUntilAppliesTo: [],
   notes: "Test",
 };
 
@@ -43,15 +46,39 @@ describe("verified pricing catalog tri-state schema, long-context, and expiry", 
       "verified-catalog.json"
     );
     const raw = await readFile(filePath, "utf8");
+    expect(findDuplicateJsonKeys(raw)).toEqual([]);
     const parsed = VerifiedCatalogFileSchema.parse(JSON.parse(raw));
 
     expect(parsed.models.length).toBeGreaterThanOrEqual(18);
+    expect(new Set(parsed.models.map((m) => m.id)).size).toBe(
+      parsed.models.length
+    );
     for (const model of parsed.models) {
       expect(model.sourceUrl).toMatch(/^https:\/\//);
       expect(model.checkedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     }
 
     const byId = new Map(parsed.models.map((m) => [m.id, m]));
+    // Gemini 4 cacheWrite is offered at 1.0x input until 2027-01-12 with per-field expiry
+    expect(byId.get("google::gemini-4-carbon")?.cacheWriteUsdPer1m).toEqual({
+      status: "offered",
+      value: 4.0,
+    });
+    expect(byId.get("google::gemini-4-carbon")?.validUntilAppliesTo).toEqual([
+      "cacheWriteUsdPer1m",
+    ]);
+    expect(byId.get("google::gemini-4-hydrogen")?.cacheWriteUsdPer1m).toEqual({
+      status: "offered",
+      value: 1.5,
+    });
+    // Gemini 3.5 Flash Lite explicit hourly storage fee is recorded
+    expect(
+      byId.get("google::gemini-3.5-flash-lite")?.cacheStorageUsdPer1mPerHour
+    ).toEqual({
+      status: "offered",
+      value: 1.0,
+    });
+
     // Explicit official absence -> not_offered
     expect(byId.get("deepseek::deepseek-flash")?.batchInputUsdPer1m).toEqual({
       status: "not_offered",
@@ -63,6 +90,43 @@ describe("verified pricing catalog tri-state schema, long-context, and expiry", 
     });
     // Unconfirmed capability -> unknown
     expect(byId.get("groq::openai/gpt-oss-120b")?.toolCalling).toBe("unknown");
+  });
+
+  it("fails on duplicate JSON keys and duplicate model IDs", () => {
+    const duplicateKeyJson = JSON.stringify({
+      schemaVersion: "2.0",
+      models: [],
+    }).replace('"models"', '"schemaVersion":"2.0","models"');
+    expect(findDuplicateJsonKeys(duplicateKeyJson)).toContain("schemaVersion");
+
+    const nestedDupJson = '{"models":[{"id":"a","nested":{"status":"offered","status":"unknown"}}]}';
+    expect(findDuplicateJsonKeys(nestedDupJson)).toEqual([
+      "models[0].nested.status",
+    ]);
+
+    expect(() =>
+      VerifiedCatalogFileSchema.parse({
+        schemaVersion: "2.0",
+        generatedAt: "2026-12-17T00:00:00.000Z",
+        models: [BASE_VALID_ENTRY, BASE_VALID_ENTRY],
+      })
+    ).toThrow(/Duplicate catalog model id/);
+
+    // validUntil requires non-empty validUntilAppliesTo
+    expect(() =>
+      VerifiedCatalogEntrySchema.parse({
+        ...BASE_VALID_ENTRY,
+        validUntil: "2027-01-12",
+        validUntilAppliesTo: [],
+      })
+    ).toThrow();
+    expect(() =>
+      VerifiedCatalogEntrySchema.parse({
+        ...BASE_VALID_ENTRY,
+        validUntil: null,
+        validUntilAppliesTo: ["cacheWriteUsdPer1m"],
+      })
+    ).toThrow();
   });
 
   it("enforces tri-state invariants and rejects missing sourceUrl or checkedAt", () => {

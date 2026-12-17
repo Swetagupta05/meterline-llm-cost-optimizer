@@ -27,11 +27,11 @@ Fields below use tri-state status (`"offered"` | `"not_offered"` | `"unknown"` f
   - Confirm `contextWindow`, `maxOutputTokens`, `toolCalling`, and `structuredOutput` in Together's model library.
 
 ## 4. DeepSeek (`deepseek-flash`, `deepseek-v4-pro`) & Google `gemini-3.5-flash-lite`
-- **DeepSeek** (`https://api-docs.deepseek.com/quick_start/pricing/`): Batch API and separate cache-write fees are `"not_offered"`. `verified-catalog.json` conservatively stores peak UTC rates.
-- **Google `gemini-3.5-flash-lite`** (`https://ai.google.dev/gemini-api/docs/pricing`): Storage fee `$1.00/1M/hr` is documented, while per-token `cacheWriteUsdPer1m` is `"unknown"`.
+- **DeepSeek** (`https://api-docs.deepseek.com/quick_start/pricing/`): Batch API, separate cache-write fees, and hourly cache storage fees are `"not_offered"`. `verified-catalog.json` conservatively stores peak UTC rates.
+- **Google `gemini-3.5-flash-lite`** (`https://ai.google.dev/gemini-api/docs/pricing`): `cacheStorageUsdPer1mPerHour` is `"offered"` at `$1.00/1M tokens/hour`, while per-token `cacheWriteUsdPer1m` is `"unknown"`. Because hourly cache residency is not specified by per-request workload inputs, the engine excludes explicit prompt caching savings for `gemini-3.5-flash-lite` with reason code `EXCLUDED_EXPLICIT_CACHE_STORAGE_FEE`.
 
 ## 5. Expiring Promotional / Scheduled Rate Changes (Within 30 Days of `checkedAt`)
-- **`google::gemini-4-carbon`** (`validUntil: 2027-01-12` — 26 days from `checkedAt: 2026-12-17`)
-- **`google::gemini-4-hydrogen`** (`validUntil: 2027-01-12` — 26 days from `checkedAt: 2026-12-17`)
+- **`google::gemini-4-carbon`** (`validUntil: 2027-01-12`, `validUntilAppliesTo: ["cacheWriteUsdPer1m"]` — 26 days from `checkedAt: 2026-12-17`; currently `"offered"` at `$4.00/1M`, `1.0x` input rate)
+- **`google::gemini-4-hydrogen`** (`validUntil: 2027-01-12`, `validUntilAppliesTo: ["cacheWriteUsdPer1m"]` — 26 days from `checkedAt: 2026-12-17`; currently `"offered"` at `$1.50/1M`, `1.0x` input rate)
 - **Official source:** https://ai.google.dev/gemini-api/docs/pricing and https://ai.google.dev/gemini-api/docs/caching
-- **Why flagged:** Google's official docs warn that starting **January 12, 2027**, cache writes on all Gemini 4 models change to `1.25x` base input rate with a 5-minute default TTL. After `2027-01-12`, runtime expiry treats affected cache fields as `"unknown"` and surfaces `"Pricing may have changed"` in the UI until refreshed.
+- **Why flagged:** Google's official docs warn that starting **January 12, 2027**, cache writes on all Gemini 4 models change from `1.0x` to `1.25x` base input rate with a 5-minute default TTL. When `runDate > validUntil`, runtime expiry downgrades **only** the fields listed in `validUntilAppliesTo` (`cacheWriteUsdPer1m`) to `"unknown"` and surfaces `"Pricing may have changed"` in the UI until refreshed.
