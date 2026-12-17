@@ -2,7 +2,7 @@
 
 **Test runner:** `npm test` (`vitest run`)  
 **Minimum assignment requirement:** ≥ 8 automated tests (≥ 5 cost engine including non-double-counting; ≥ 2 LLM intake validation).  
-**Current implemented tests:** 22 Stage 01 catalogue/foundation tests + 6 verified-pricing tests + 8 engine/reference tests + 1 `check-todos` test + 7 UI/API validation tests = **44 passing** (`0` skipped).
+**Current implemented tests:** 22 Stage 01 catalogue/foundation tests + 6 verified-pricing tests + 9 engine/reference/randomized tests + 1 `check-todos` test + 12 UI/API/snapshot/lead tests = **50 passing** (`0` skipped).
 
 ---
 
@@ -17,9 +17,10 @@
 | `tests/catalog/import-cli.test.ts` | Outage CLI snapshot preservation (`live` & `verified`), missing/empty/corrupt file handling | 4 | Stage 01 CLI | `npx vitest run tests/catalog/import-cli.test.ts` |
 | `tests/pricing/verified-catalog.test.ts` | Validates `data/pricing/verified-catalog.json` (`v2.0` tri-state), fails on duplicate JSON keys / duplicate IDs, rejects missing `sourceUrl`/`checkedAt`, verifies `shortContextMaxInputTokens`, Gemini `cacheWrite` (`1.0x`), `validUntilAppliesTo`, and `cacheStorageUsdPer1mPerHour` | 6 | Pricing data | `npx vitest run tests/pricing/verified-catalog.test.ts` |
 | `tests/scripts/check-todos.test.ts` | Tests `scripts/check-todos.mjs` directory/doc filtering and marker decrement (`2 -> 1 -> 0`) | 1 | Tooling CLI | `npx vitest run tests/scripts/check-todos.test.ts` |
-| `tests/engine/invariants.test.ts` | Runs real `computeReport()` (`src/lib/engine/`) across all 15 fixtures + requirement-based gating codes, long-context cap, runtime `validUntilAppliesTo` expiry, low-traffic cache rule, and explicit `EngineAssumptions` parameter changes (plus 3 reference sanity checks) | 8 | Stage 02 engine + Ref sanity | `npx vitest run tests/engine/invariants.test.ts` |
-| `tests/workloads/validation.test.ts` | Client/server Zod parity (blocks 0 requests/tokens, >5 workloads, unknown IDs), `POST /api/reports` calculation & label sanitization, reason-code prose mapper | 3 | API & validation | `npx vitest run tests/workloads/validation.test.ts` |
+| `tests/engine/invariants.test.ts` | Runs real `computeReport()` (`src/lib/engine/`) across all 15 fixtures, requirement-based gating codes, long-context cap, runtime `validUntilAppliesTo` expiry, low-traffic cache rule, explicit `EngineAssumptions` parameter changes, and 50 seeded randomized invariant checks (plus 3 reference sanity checks) | 9 | Stage 02 engine + fuzz + Ref sanity | `npx vitest run tests/engine/invariants.test.ts` |
+| `tests/workloads/validation.test.ts` | Client/server Zod parity (0 requests/tokens, >5 workloads), fail-closed 503 & mocked 429 rate limits on `/api/calculate` & `/api/reports`, UUID snapshot saving & allowlist projection, `/api/leads` email-failure handling (502) & deduplication | 5 | API, snapshots & security | `npx vitest run tests/workloads/validation.test.ts` |
 | `tests/ui/onboarding-and-results.test.tsx` | UI zero-request/token validation + max-5 cap, `AssumptionsPanel` badges/read-only fixed assumption/`pricingMayHaveChanged`, exclusion reason rendering, and E2E live recompute vs `computeReport` | 4 | React jsdom UI + E2E | `npx vitest run tests/ui/onboarding-and-results.test.tsx` |
+| `tests/reports/snapshot-and-leads.test.tsx` | `/report/[id]` 404 on invalid/unknown UUID, snapshot immutability when defaults change + PII allowlist enforcement, and `LeadCaptureForm` honest failure state when email fails | 3 | Public report & Lead UI | `npx vitest run tests/reports/snapshot-and-leads.test.tsx` |
 
 ### Pending Tests (Planned for Day 5)
 - `TODO(user)`: Add `tests/intake/intake.test.ts` covering valid multi-workload JSON, malformed JSON fallback, unknown model ID remapping, and `$5/day` budget cap concurrency (Day 5).

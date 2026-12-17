@@ -8,20 +8,25 @@ flowchart LR
   IntakeAPI["Next.js Server Route: /api/intake (Zod + IP Rate Limit + $5/day Atomic Budget)"]
   OpenRouter["OpenRouter API (Intake LLM & Public /api/v1/models Catalogue)"]
   Engine["Pure TypeScript Cost Engine (Deterministic, No DB/LLM)"]
-  Catalog["Versioned Model Catalogue (Canonical Models + Verified Offerings)"]
-  ReportsAPI["Next.js Server Route: /api/reports & /api/leads"]
-  Supabase["Supabase Postgres (Snapshots, Reports, Leads, Budget Ledger)"]
+  Catalog["Versioned Model Catalogue (Verified Catalog JSON + hashes)"]
+  CalculateAPI["POST /api/calculate (Compute Only + Rate Limit)"]
+  ReportsAPI["POST /api/reports & GET /report/[id] (UUID Snapshot + Allowlist)"]
+  LeadsAPI["POST /api/leads (Zod + Rate Limit + Resend)"]
+  Supabase["Supabase Postgres (Snapshots, Leads, Rate Limits, Budget Ledger)"]
   Resend["Resend Transactional Email"]
 
   User -->|Plain-English Description| IntakeAPI
   IntakeAPI -->|Server-only Key| OpenRouter
   IntakeAPI -->|Validated Draft Workloads| User
-  User -->|Confirmed Workloads| ReportsAPI
+  User -->|Confirmed Workloads| CalculateAPI
+  User -->|Save Snapshot| ReportsAPI
+  User -->|Email Report Link| LeadsAPI
+  CalculateAPI --> Engine
   ReportsAPI --> Engine
   Catalog --> Engine
-  Engine -->|Immutable Sanitized Snapshot| ReportsAPI
-  ReportsAPI --> Supabase
-  ReportsAPI --> Resend
+  ReportsAPI -->|Service Role Key| Supabase
+  LeadsAPI -->|Service Role Key| Supabase
+  LeadsAPI --> Resend
 ```
 
 ## Layers & Responsibilities
@@ -32,9 +37,11 @@ flowchart LR
 - **UI Philosophy**: Progressive disclosure — core fields visible, optional context collapsed, explicit review/edit of any AI-inferred fields before calculation, and full usability with AI disabled.
 
 ### 2. Server-Side Architecture
-- Next.js Route Handlers isolate all privileged credentials (`OPENROUTER_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`).
-- All external payloads (OpenRouter catalogue, LLM JSON extraction, form submissions) are validated server-side with **Zod**.
-- Public `/report/[id]` routes read only an explicit public allowlist projection (never emails, company names, raw prompts, or uploaded files).
+- Next.js Route Handlers isolate all privileged credentials (`OPENROUTER_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `IP_HASH_SALT`).
+- **`POST /api/calculate`**: Stateless computation endpoint protected by Postgres per-IP rate limiting (`check_and_increment_rate_limit`, fail closed on DB unavailability), 32 KB body cap, shared Zod validation (`requestsPerMonth >= 1`, `avgInputTokens >= 1`, `avgOutputTokens >= 1`, max 5 workloads), and `computeReport`.
+- **`POST /api/reports`**: Validates & computes via `computeReport`, builds an immutable UUID v4 snapshot recording sanitized workloads (generic labels only), `EngineAssumptions`, `runDate`, `engineVersion`, `catalogVersion`/hash, `checkedAt` dates, and serialized results, and writes to Postgres `public.reports` using `SUPABASE_SERVICE_ROLE_KEY` (failing closed if DB/rate-limiter is unavailable).
+- **`GET /report/[id]`**: Server Component validating UUID v4 format (`404` otherwise), querying allowlisted snapshot columns, passing data through `projectPublicReport` (never calling `computeReport` again so snapshots remain immutable if defaults change), emitting `noindex` + static Open Graph/Twitter meta tags.
+- **`POST /api/leads`**: Validates `LeadCaptureSchema` (requiring `consentTransactional: true`), rate-limits (`5 req / 600s` fail-closed), persists to `public.leads`, deduplicates `(report_id, email)`, and calls Resend with only the report link (never raw workload data). If email delivery fails, the lead row is retained (`email_status = 'failed'`) and HTTP `502` surfaces an honest error without claiming success.
 
 ### 3. Catalogue & Import Workflow (Stage 01)
 - **Canonical Models (`src/lib/catalog/types.ts`)**: Underlying model identity (`id`, `creator`, `modelName`, `version`, `aliases`, `isOpenWeight`, `lifecycleStatus`).
@@ -59,9 +66,10 @@ flowchart LR
 - Flags suspicious changes (`paid_to_zero`, `zero_to_paid`, `>= 50%` price swings, billing-unit changes, or upstream negative sentinels like `-1`) for manual review.
 - Repeated imports of identical data produce `isIdempotentNoOp: true` with zero duplicate records.
 
-### 6. Deterministic Cost Engine (Planned: Stages 02 & 04)
-- Pure TypeScript library with zero database, network, browser, or LLM dependencies.
-- Computes baseline cost, capability/tier-gated model downgrades (`MODEL_TIERS.md`), compatible prompt caching/batching, traffic-partitioned routing, and Meterline's stated flat 20% committed-capacity assumption without double-counting.
+### 6. Deterministic Cost Engine (Implemented: Stage 02 — `src/lib/engine/`)
+- Pure TypeScript library (`computeReport(catalog, workloads, assumptions, runDate)`) with zero database, network, browser, or LLM dependencies (and no `Date.now()`).
+- Uses fixed-scale `BigInt` integer math (`1 USD = 10^48` internal sub-units, half-up micro-USD conversion, display rounding strictly to USD cents) across the fixed 5-lever order: `baseline -> routing -> downgrade -> caching -> batch -> Meterline 20% commitment`.
+- Enforces requirement-based gating (display-only `verificationStatus`), short-context caps (`shortContextMaxInputTokens`), per-field `validUntilAppliesTo` runtime expiry, low-traffic cache thresholds, `cacheStorageUsdPer1mPerHour` exclusion, and `sum(marginal savings) === currentMonthlyMicroUsd - finalMonthlyMicroUsd`.
 
 ### 7. AI Integration Boundary (Planned: Stage 05)
 - **Single allowed LLM use**: Turning plain-English workload descriptions (and optional short audio transcription) into structured workload drafts.

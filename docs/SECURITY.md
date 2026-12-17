@@ -20,16 +20,17 @@ Every table in migrations `0001`, `0002`, and `0003` enables RLS (`ALTER TABLE .
 ## 4. Postgres-Backed Per-IP Rate Limits (Serverless-Safe)
 Because Vercel serverless instances are stateless and ephemeral, rate limiting **must not** rely on in-memory `Map` counters.
 - Client IP is extracted from `x-forwarded-for` (first hop) / `x-real-ip`, salted with server-only `IP_HASH_SALT`, and hashed (`SHA-256`) before storage.
-- Atomic Postgres RPC `public.check_and_increment_rate_limit(p_ip_hash, p_route_key, p_window_seconds, p_max_requests)` enforces fixed-window limits in a single transaction:
+- Atomic Postgres RPC `public.check_and_increment_rate_limit(p_ip_hash, p_route_key, p_window_seconds, p_max_requests)` enforces fixed-window limits in a single transaction and **fails closed (`503`)** if Postgres or `IP_HASH_SALT` is unavailable:
   - `POST /api/intake`: **5 requests / 60 seconds** per IP hash
+  - `POST /api/calculate`: **30 requests / 60 seconds** per IP hash
   - `POST /api/reports`: **20 requests / 60 seconds** per IP hash
   - `POST /api/leads`: **5 requests / 600 seconds** per IP hash
 - Exceeded limits return HTTP `429` with `Retry-After` and trigger automatic manual fallback on `/api/intake`.
 
 ## 5. Payload Size Caps
 - `POST /api/intake`: `description` `10..4,000` chars; total request JSON body `<= 16 KB`.
-- `POST /api/reports`: max **5** workloads; integer bounds (`requestsPerMonth <= 100_000_000`, `avgInputTokens <= 2_000_000`, `avgOutputTokens <= 200_000`); total JSON body `<= 32 KB`.
-- `POST /api/leads`: `email <= 254` chars, `companyName <= 120` chars; total JSON body `<= 8 KB`.
+- `POST /api/calculate` & `POST /api/reports`: max **5** workloads; integer bounds (`1 <= requestsPerMonth <= 100_000_000`, `1 <= avgInputTokens <= 2_000_000`, `1 <= avgOutputTokens <= 200_000`); total JSON body `<= 32 KB`.
+- `POST /api/leads`: `email <= 254` chars, `companyName <= 120` chars, `consentTransactional: true`; total JSON body `<= 8 KB`. Transactional email payload contains only `/report/[id]` and never raw workload inputs.
 
 ## 6. Hard `$5.00/day` Intake Budget Reservation
 OpenRouter key limits alone can overshoot during concurrent in-flight requests. Meterline enforces a hard database-atomic cap before any OpenRouter LLM call:
