@@ -12,6 +12,8 @@ The deterministic engine **never imports assumptions globally**. Every engine en
 - `cacheReadHitPct = 90` — labelled **`estimate`**
 - `cacheWritePct = 10` — labelled **`estimate`**
 - `commitmentDiscountPct = 20` — labelled **`Meterline assumption (fixed)`**
+- `lowTrafficMinRequests = 1_000` (optional override on `EngineAssumptions`) — labelled **`estimate`**
+- `lowTrafficMinPrefixTokens = 1_024` (optional override on `EngineAssumptions`) — labelled **`estimate`**
 
 **UI & Snapshot Requirement:** All four `EngineAssumptions` values, labels, categories (`estimate` vs. `Meterline assumption (fixed)`), and rationales **must be shown in the Results UI as visible/editable assumptions** and **stored inside every saved report snapshot (`/report/[id]`)** and every test fixture.
 
@@ -60,27 +62,29 @@ Entry-level `verificationStatus` (`"verified" | "unverified"`) is for **display/
 | `avgInputTokens + avgOutputTokens > contextWindow.value` | `EXCLUDED_CONTEXT_WINDOW_EXCEEDED` |
 | `maxOutputTokens.status === "offered" && avgOutputTokens > maxOutputTokens.value` | `EXCLUDED_MAX_OUTPUT_EXCEEDED` |
 | `shortContextMaxInputTokens !== null && avgInputTokens > shortContextMaxInputTokens` (unless verified long-context rate exists) | `long_context_pricing_unverified` |
-| `repeatedPrefixPct > 0 && cachedInputUsdPer1m.status === "unknown"` | `EXCLUDED_UNKNOWN_CACHE_PRICING` |
+| `repeatedPrefixPct > 0 && (cachedInputUsdPer1m.status === "unknown" \|\| cacheWriteUsdPer1m.status === "unknown")` | `EXCLUDED_UNKNOWN_CACHE_PRICING` |
+| `repeatedPrefixPct > 0 && cacheStorageUsdPer1mPerHour.status === "offered" && cacheStorageUsdPer1mPerHour.value > 0` | `EXCLUDED_EXPLICIT_CACHE_STORAGE_FEE` |
 | `batchEligiblePct > 0 && (batchInputUsdPer1m.status === "unknown" \|\| batchOutputUsdPer1m.status === "unknown")` | `EXCLUDED_UNKNOWN_BATCH_PRICING` |
 | Quality tier below `qualityRequirement` for `taskType` | `EXCLUDED_BELOW_QUALITY_TIER` |
 
-*(Distinction: `"not_offered"` — e.g. DeepSeek has no Batch API or Mistral Small 4 has no prompt cache — does NOT exclude a model from downgrade; it simply contributes `$0` savings on that specific lever unless the workload relies on `"unknown"` pricing.)*
+*(Distinction: `"not_offered"` — e.g. DeepSeek has no Batch API or Mistral Small 4 has no prompt cache — does NOT exclude a model from downgrade; it simply contributes `$0` savings on that specific lever unless the workload relies on `"unknown"` pricing. Similarly, `gemini-3.5-flash-lite` charges a `$1.00/1M tokens/hour` explicit storage fee not captured by per-request token inputs, so explicit caching is excluded with `EXCLUDED_EXPLICIT_CACHE_STORAGE_FEE` when `repeatedPrefixPct > 0`.)*
 
-### Runtime-Expiry Rule (`validUntil`)
-- If `entry.validUntil !== null && runDate > entry.validUntil`, affected expiring pricing fields (`cachedInputUsdPer1m`, `cacheWriteUsdPer1m`, `batchCachedInputUsdPer1m`) are downgraded at runtime to `{ status: "unknown", value: null }`.
+### Runtime-Expiry Rule (`validUntil` + `validUntilAppliesTo`)
+- If `entry.validUntil !== null && runDate > entry.validUntil`, **only** the pricing fields listed in `entry.validUntilAppliesTo` (e.g. `["cacheWriteUsdPer1m"]` for Gemini 4 starting `2027-01-12` when writes change from `1.0x` to `1.25x`) are downgraded at runtime to `{ status: "unknown", value: null }`.
 - Engine flags `pricingMayHaveChanged: true` (`PRICING_EXPIRED_AFTER_VALID_UNTIL`), and the UI & `/report/[id]` display **"Pricing may have changed since last verification."**
 
 ### Zero Requests & Zero Input Tokens
-- `requestsPerMonth === 0`: cost = `$0.00`, savings = `$0.00`, `savingsPct = 0` (no `0/0` `NaN`), status `ZERO_VOLUME`.
-- `avgInputTokens === 0`: input token cost = `$0.00`, caching lever = `$0.00`, output token cost billed normally.
+- `requestsPerMonth === 0`: cost = `$0.00`, savings = `$0.00`, `savingsPct = 0` (no `0/0` `NaN`), status `"zero_volume"` with notice code `ZERO_REQUESTS`.
+- `avgInputTokens === 0`: input token cost = `$0.00`, caching lever = `$0.00` (with notice code `ZERO_INPUT_TOKENS`), output token cost billed normally.
 
 ---
 
 ## e) Arithmetic & Rounding Policy
 
-- All internal currency math uses **`bigint` integer micro-dollars** (`1 USD = 1_000_000n microUsd`), computing intermediate token products in pico-dollars (`10^-12 USD`) before rounding **half-up** to integer micro-dollars at each stage boundary (`baseline`, `afterRouting`, `afterDowngrade`, `afterCaching`, `afterBatch`, `afterMeterline`).
-- Each lever saving is the exact difference of consecutive rounded stages so `sum(levers) === currentMicroUsd - optimizedMicroUsd` holds with zero rounding drift.
-- Annual = `monthly * 12n`. Display rounding to USD cents (`$0.01`) occurs only at final display formatting.
+- All internal currency math uses exact **`bigint` fixed-scale integer arithmetic** (`1 USD = 1_000_000n microUsd`, intermediate products scaled to `10n ** 36n` integer sub-units — zero floats in any money path).
+- **Round only at display / output conversion:** Intermediate lever stages retain full integer precision without intermediate float truncation; USD cents (`$0.01`) rounding (`microUsdToCents`, half-up) happens **only at display formatting**, while integer micro-dollar stage outputs convert half-up once from exact integer sub-units.
+- Each marginal lever saving is the exact difference of consecutive stage micro-dollar values so `sum(levers) === currentMonthlyMicroUsd - finalMonthlyMicroUsd` holds identically with zero rounding drift.
+- Annual = `monthly * 12n`.
 
 ---
 
