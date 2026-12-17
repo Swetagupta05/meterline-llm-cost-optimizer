@@ -1,11 +1,17 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "fixtures": [
     {
       "id": "01_zero_requests",
       "title": "Zero requests",
       "description": "Zero monthly requests must produce $0.00 baseline, $0.00 savings, and no division-by-zero NaN.",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -30,8 +36,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -46,8 +53,9 @@
               "batchOutputUsdPer1m": 5,
               "batchCachedInputUsdPer1m": 0.05,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "adequate",
               "verificationStatus": "verified"
             },
@@ -61,8 +69,9 @@
               "batchOutputUsdPer1m": 0.25,
               "batchCachedInputUsdPer1m": 0.005,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "basic",
               "verificationStatus": "verified"
             }
@@ -104,6 +113,12 @@
       "title": "Zero input tokens",
       "description": "Zero input tokens bills output tokens normally and yields $0 caching savings.",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -128,8 +143,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -144,8 +160,9 @@
               "batchOutputUsdPer1m": 5,
               "batchCachedInputUsdPer1m": 0.05,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "adequate",
               "verificationStatus": "verified"
             },
@@ -159,8 +176,9 @@
               "batchOutputUsdPer1m": 0.25,
               "batchCachedInputUsdPer1m": 0.005,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "basic",
               "verificationStatus": "verified"
             }
@@ -203,6 +221,12 @@
       "title": "Existing cache discount (incremental baseline)",
       "description": "Model already caches 50% of input at $0.20/1M instead of $4/1M; savings must be measured against discounted baseline, not list price.",
       "manualVerifyRequired": true,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -227,8 +251,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -268,6 +293,12 @@
       "title": "Existing batch discount",
       "description": "Workload already runs 100% on Batch API; batch lever adds $0 new savings.",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -292,8 +323,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -331,8 +363,14 @@
     {
       "id": "05_incompatible_model_excluded",
       "title": "Incompatible model excluded",
-      "description": "Cheaper model lacking toolCalling must be excluded with EXCLUDED_MISSING_TOOL_CALLING.",
+      "description": "Cheaper model lacking toolCalling must be excluded with EXCLUDED_TOOL_CALLING_UNSUPPORTED_OR_UNKNOWN.",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -357,8 +395,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -373,8 +412,9 @@
               "batchOutputUsdPer1m": null,
               "batchCachedInputUsdPer1m": null,
               "cacheBatchStacking": "non_stacking",
-              "toolCalling": "false",
-              "structuredOutput": "true",
+              "toolCalling": "not_supported",
+              "structuredOutput": "supported",
+              "contextWindow": 128000,
               "qualityTier": "adequate",
               "verificationStatus": "verified"
             },
@@ -388,8 +428,9 @@
               "batchOutputUsdPer1m": 5,
               "batchCachedInputUsdPer1m": 0.05,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "adequate",
               "verificationStatus": "verified"
             }
@@ -399,7 +440,7 @@
       "expected": {
         "status": "ok",
         "excludedReasons": {
-          "synthetic::cheap-no-tools": "EXCLUDED_MISSING_TOOL_CALLING"
+          "synthetic::cheap-no-tools": "EXCLUDED_TOOL_CALLING_UNSUPPORTED_OR_UNKNOWN"
         },
         "listReferenceMicroUsd": "1800000000",
         "currentMonthlyMicroUsd": "1800000000",
@@ -431,6 +472,12 @@
       "title": "Unknown pricing excluded",
       "description": "Unverified/null-priced candidate is excluded, and null-priced baseline reports unknown_pricing.",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -457,6 +504,7 @@
             "cacheBatchStacking": "non_stacking",
             "toolCalling": "unknown",
             "structuredOutput": "unknown",
+            "contextWindow": 131072,
             "qualityTier": "adequate",
             "verificationStatus": "unverified"
           },
@@ -471,8 +519,9 @@
               "batchOutputUsdPer1m": 0.25,
               "batchCachedInputUsdPer1m": 0.005,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "basic",
               "verificationStatus": "verified"
             }
@@ -514,6 +563,12 @@
       "title": "Multiple workloads summed",
       "description": "Two distinct workloads aggregate cleanly and annual equals 12 x monthly.",
       "manualVerifyRequired": true,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Chat Assistant",
@@ -538,8 +593,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -554,8 +610,9 @@
               "batchOutputUsdPer1m": 5,
               "batchCachedInputUsdPer1m": 0.05,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "adequate",
               "verificationStatus": "verified"
             }
@@ -584,8 +641,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -600,8 +658,9 @@
               "batchOutputUsdPer1m": 0.25,
               "batchCachedInputUsdPer1m": 0.005,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "basic",
               "verificationStatus": "verified"
             }
@@ -641,6 +700,12 @@
       "title": "Routing split partitions traffic",
       "description": "40% easy traffic routes to small model while 60% stays on primary downgrade pool without double-counting.",
       "manualVerifyRequired": true,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -665,8 +730,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -681,8 +747,9 @@
               "batchOutputUsdPer1m": 5,
               "batchCachedInputUsdPer1m": 0.05,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "adequate",
               "verificationStatus": "verified"
             },
@@ -696,8 +763,9 @@
               "batchOutputUsdPer1m": 0.25,
               "batchCachedInputUsdPer1m": 0.005,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "basic",
               "verificationStatus": "verified"
             }
@@ -739,6 +807,12 @@
       "title": "Cache + batch overlap (non-stacking provider)",
       "description": "On Groq non-stacking policy, batch tokens do not also claim cache discounts.",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -763,8 +837,9 @@
             "batchOutputUsdPer1m": 0.355,
             "batchCachedInputUsdPer1m": null,
             "cacheBatchStacking": "non_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 131072,
             "qualityTier": "adequate",
             "verificationStatus": "verified"
           },
@@ -804,13 +879,19 @@
       "title": "Meterline 20% commitment applied once last",
       "description": "20% committed discount applies once to post-optimization spend after downgrade + caching + batch.",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
           "requestsPerMonth": 100000,
           "avgInputTokens": 2000,
           "avgOutputTokens": 500,
-          "repeatedPrefixPct": 50,
+          "repeatedPrefixPct": 60,
           "batchEligiblePct": 40,
           "existingCacheHitPct": 0,
           "existingBatchPct": 0,
@@ -828,8 +909,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -844,8 +926,9 @@
               "batchOutputUsdPer1m": 0.25,
               "batchCachedInputUsdPer1m": 0.005,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "basic",
               "verificationStatus": "verified"
             }
@@ -859,25 +942,25 @@
         "currentMonthlyMicroUsd": "1800000000",
         "afterRoutingMicroUsd": "1800000000",
         "afterDowngradeMicroUsd": "45000000",
-        "afterCachingMicroUsd": "37150000",
-        "afterBatchMicroUsd": "29720000",
-        "optimizedMonthlyMicroUsd": "23776000",
+        "afterCachingMicroUsd": "35580000",
+        "afterBatchMicroUsd": "28464000",
+        "optimizedMonthlyMicroUsd": "22771200",
         "leversMicroUsd": {
           "routing": "0",
           "downgrade": "1755000000",
-          "caching": "7850000",
-          "batch": "7430000",
-          "meterline20Pct": "5944000"
+          "caching": "9420000",
+          "batch": "7116000",
+          "meterline20Pct": "5692800"
         },
-        "monthlySavingsMicroUsd": "1776224000",
-        "annualSavingsMicroUsd": "21314688000",
+        "monthlySavingsMicroUsd": "1777228800",
+        "annualSavingsMicroUsd": "21326745600",
         "display": {
           "currentMonthlyUsd": "$1800.00",
-          "optimizedMonthlyUsd": "$23.78",
-          "monthlySavingsUsd": "$1776.22",
-          "annualSavingsUsd": "$21314.69"
+          "optimizedMonthlyUsd": "$22.77",
+          "monthlySavingsUsd": "$1777.23",
+          "annualSavingsUsd": "$21326.75"
         },
-        "workingSummary": "Workload: primary=openai::gpt-6-luna, routed=none, base=$1800.00 -> final=$23.78"
+        "workingSummary": "Workload: primary=openai::gpt-6-luna, routed=none, base=$1800.00 -> final=$22.77"
       }
     },
     {
@@ -885,6 +968,12 @@
       "title": "Annual equals 12x monthly invariant",
       "description": "Verifies exact annual = 12 * monthly savings in micro-dollars.",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -909,8 +998,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -925,8 +1015,9 @@
               "batchOutputUsdPer1m": 0.25,
               "batchCachedInputUsdPer1m": 0.005,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "basic",
               "verificationStatus": "verified"
             }
@@ -966,6 +1057,12 @@
       "title": "Already optimal setup (zero savings)",
       "description": "Workload already uses cheapest qualified model with no prefix/batch eligibility; savings = $0.00.",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -990,8 +1087,9 @@
             "batchOutputUsdPer1m": 0.25,
             "batchCachedInputUsdPer1m": 0.005,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1050000,
             "qualityTier": "basic",
             "verificationStatus": "verified"
           },
@@ -1006,8 +1104,9 @@
               "batchOutputUsdPer1m": 5,
               "batchCachedInputUsdPer1m": 0.05,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "adequate",
               "verificationStatus": "verified"
             },
@@ -1021,8 +1120,9 @@
               "batchOutputUsdPer1m": 10,
               "batchCachedInputUsdPer1m": 0.1,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1000000,
               "qualityTier": "high",
               "verificationStatus": "verified"
             }
@@ -1062,6 +1162,12 @@
       "title": "Very large workload (no overflow)",
       "description": "50,000,000 monthly requests x 4,000 input / 1,000 output tokens handled cleanly via BigInt.",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -1086,8 +1192,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -1102,8 +1209,9 @@
               "batchOutputUsdPer1m": 0.25,
               "batchCachedInputUsdPer1m": 0.005,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "basic",
               "verificationStatus": "verified"
             }
@@ -1141,8 +1249,14 @@
     {
       "id": "14_rounding_edge_case",
       "title": "Half-up micro-dollar & cent rounding edge case",
-      "description": "Odd token counts and fractional micro-dollars preserve exact lever-sum telescoping.",
+      "description": "Odd token counts and fractional micro-dollars preserve exact lever-sum telescoping (low-traffic cache yields $0 below 1,000 req).",
       "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
       "workloads": [
         {
           "label": "Workload",
@@ -1167,8 +1281,9 @@
             "batchOutputUsdPer1m": 10,
             "batchCachedInputUsdPer1m": 0.1,
             "cacheBatchStacking": "verified_stacking",
-            "toolCalling": "true",
-            "structuredOutput": "true",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
             "qualityTier": "high",
             "verificationStatus": "verified"
           },
@@ -1183,8 +1298,9 @@
               "batchOutputUsdPer1m": 5,
               "batchCachedInputUsdPer1m": 0.05,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "adequate",
               "verificationStatus": "verified"
             },
@@ -1198,8 +1314,9 @@
               "batchOutputUsdPer1m": 0.25,
               "batchCachedInputUsdPer1m": 0.005,
               "cacheBatchStacking": "verified_stacking",
-              "toolCalling": "true",
-              "structuredOutput": "true",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
               "qualityTier": "basic",
               "verificationStatus": "verified"
             }
@@ -1215,25 +1332,97 @@
         "currentMonthlyMicroUsd": "1774224",
         "afterRoutingMicroUsd": "1082277",
         "afterDowngradeMicroUsd": "550009",
-        "afterCachingMicroUsd": "462285",
-        "afterBatchMicroUsd": "404500",
-        "optimizedMonthlyMicroUsd": "323600",
+        "afterCachingMicroUsd": "550009",
+        "afterBatchMicroUsd": "481258",
+        "optimizedMonthlyMicroUsd": "385007",
         "leversMicroUsd": {
           "routing": "691947",
           "downgrade": "532268",
-          "caching": "87724",
-          "batch": "57785",
-          "meterline20Pct": "80900"
+          "caching": "0",
+          "batch": "68751",
+          "meterline20Pct": "96251"
         },
-        "monthlySavingsMicroUsd": "1450624",
-        "annualSavingsMicroUsd": "17407488",
+        "monthlySavingsMicroUsd": "1389217",
+        "annualSavingsMicroUsd": "16670604",
         "display": {
           "currentMonthlyUsd": "$1.77",
-          "optimizedMonthlyUsd": "$0.32",
-          "monthlySavingsUsd": "$1.45",
-          "annualSavingsUsd": "$17.41"
+          "optimizedMonthlyUsd": "$0.39",
+          "monthlySavingsUsd": "$1.39",
+          "annualSavingsUsd": "$16.67"
         },
-        "workingSummary": "Workload: primary=openai::gpt-6.2-sol, routed=openai::gpt-6-luna, base=$1.77 -> final=$0.32"
+        "workingSummary": "Workload: primary=openai::gpt-6.2-sol, routed=openai::gpt-6-luna, base=$1.77 -> final=$0.39"
+      }
+    },
+    {
+      "id": "15_low_traffic_cache_threshold",
+      "title": "Low-traffic cache threshold (cache savings = $0)",
+      "description": "500 requests/month (< 1,000 min) and 1,000 repeated prefix tokens (< 1,024 min) produce $0.00 caching savings under conservative low-traffic cache rule.",
+      "manualVerifyRequired": false,
+      "assumptions": {
+        "routingEasySharePct": 40,
+        "cacheReadHitPct": 90,
+        "cacheWritePct": 10,
+        "commitmentDiscountPct": 20
+      },
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 500,
+          "avgInputTokens": 2000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 50,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "must_stay_frontier",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": []
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {},
+        "listReferenceMicroUsd": "9000000",
+        "currentMonthlyMicroUsd": "9000000",
+        "afterRoutingMicroUsd": "9000000",
+        "afterDowngradeMicroUsd": "9000000",
+        "afterCachingMicroUsd": "9000000",
+        "afterBatchMicroUsd": "9000000",
+        "optimizedMonthlyMicroUsd": "9000000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "0",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "0",
+        "annualSavingsMicroUsd": "0",
+        "display": {
+          "currentMonthlyUsd": "$9.00",
+          "optimizedMonthlyUsd": "$9.00",
+          "monthlySavingsUsd": "$0.00",
+          "annualSavingsUsd": "$0.00"
+        },
+        "workingSummary": "Workload: primary=anthropic::claude-opus-5-5, routed=none, base=$9.00 -> final=$9.00"
       }
     }
   ]

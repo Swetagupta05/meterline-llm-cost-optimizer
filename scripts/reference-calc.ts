@@ -1,16 +1,23 @@
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  DEFAULT_ENGINE_ASSUMPTIONS,
+  type EngineAssumptions,
+} from "../src/lib/engine/assumptions";
 
 /**
  * Independent BigInt Exact-Rational Reference Calculator for Meterline Stage 02 Fixtures.
  *
- * Uses exact Rational { num: bigint; den: bigint } fractions internally and rounds
- * half-up to integer micro-dollars (1 USD = 1_000_000n microUsd) at each lever stage,
- * then half-up to cents (1 USD = 100n cents) at display boundaries.
+ * Uses exact Rational { num: bigint; den: bigint } fractions internally, accepts
+ * `assumptions: EngineAssumptions` as an explicit parameter, and rounds half-up to
+ * integer micro-dollars (1 USD = 1_000_000n microUsd) at each lever stage.
  *
  * Never uses floating-point arithmetic for currency.
  */
+
+export const LOW_TRAFFIC_CACHE_MIN_REQUESTS = 1_000;
+export const LOW_TRAFFIC_CACHE_MIN_PREFIX_TOKENS = 1_024;
 
 export interface Rational {
   num: bigint;
@@ -38,13 +45,11 @@ export function rat(num: bigint, den = 1n): Rational {
 }
 
 export function ratFromPct(pct: number): Rational {
-  // Exact decimal percent up to 4 fractional digits
   const scaled = BigInt(Math.round(pct * 10_000));
   return rat(scaled, 1_000_000n);
 }
 
 export function ratFromUsdPer1m(usdPer1m: number): Rational {
-  // Exact micro-dollars per 1M tokens -> USD per 1 token = micro / 10^12
   const microPer1m = BigInt(Math.round(usdPer1m * 1_000_000));
   return rat(microPer1m, 1_000_000_000_000n);
 }
@@ -66,7 +71,6 @@ export function minRat(a: Rational, b: Rational): Rational {
 }
 
 export function ratToMicroUsd(r: Rational): bigint {
-  // Round half-up to nearest micro-dollar (1 USD = 1_000_000n microUsd)
   const scaledNum = r.num * 1_000_000n;
   if (scaledNum >= 0n) {
     return (scaledNum + r.den / 2n) / r.den;
@@ -75,7 +79,6 @@ export function ratToMicroUsd(r: Rational): bigint {
 }
 
 export function microUsdToCents(micro: bigint): bigint {
-  // 1 cent = 10_000 microUsd; round half-up
   if (micro >= 0n) {
     return (micro + 5_000n) / 10_000n;
   }
@@ -101,8 +104,9 @@ export interface FixtureModelRate {
   batchOutputUsdPer1m: number | null;
   batchCachedInputUsdPer1m: number | null;
   cacheBatchStacking: "verified_stacking" | "non_stacking" | "stacking_unverified";
-  toolCalling: "true" | "false" | "unknown";
-  structuredOutput: "true" | "false" | "unknown";
+  toolCalling: "supported" | "not_supported" | "unknown";
+  structuredOutput: "supported" | "not_supported" | "unknown";
+  contextWindow: number | null;
   qualityTier: "high" | "adequate" | "basic";
   verificationStatus: "verified" | "unverified";
 }
@@ -129,6 +133,7 @@ export interface EngineScenarioFixture {
   title: string;
   description: string;
   manualVerifyRequired: boolean;
+  assumptions: EngineAssumptions;
   workloads: FixtureWorkloadInput[];
   expected: {
     status: "ok" | "zero_volume" | "unknown_pricing";
@@ -163,18 +168,20 @@ function isModelEligible(
   model: FixtureModelRate,
   w: FixtureWorkloadInput
 ): { ok: true } | { ok: false; reason: string } {
-  if (
-    model.verificationStatus !== "verified" ||
-    model.inputUsdPer1m === null ||
-    model.outputUsdPer1m === null
-  ) {
-    return { ok: false, reason: "EXCLUDED_UNKNOWN_PRICING" };
+  if (model.inputUsdPer1m === null || model.outputUsdPer1m === null) {
+    return { ok: false, reason: "EXCLUDED_UNKNOWN_BASE_PRICING" };
   }
-  if (w.requiresToolCalling && model.toolCalling !== "true") {
-    return { ok: false, reason: "EXCLUDED_MISSING_TOOL_CALLING" };
+  if (model.contextWindow === null) {
+    return { ok: false, reason: "EXCLUDED_UNKNOWN_CONTEXT_WINDOW" };
   }
-  if (w.requiresStrictJson && model.structuredOutput !== "true") {
-    return { ok: false, reason: "EXCLUDED_MISSING_STRUCTURED_OUTPUT" };
+  if (w.avgInputTokens + w.avgOutputTokens > model.contextWindow) {
+    return { ok: false, reason: "EXCLUDED_CONTEXT_WINDOW_EXCEEDED" };
+  }
+  if (w.requiresToolCalling && model.toolCalling !== "supported") {
+    return { ok: false, reason: "EXCLUDED_TOOL_CALLING_UNSUPPORTED_OR_UNKNOWN" };
+  }
+  if (w.requiresStrictJson && model.structuredOutput !== "supported") {
+    return { ok: false, reason: "EXCLUDED_STRUCTURED_OUTPUT_UNSUPPORTED_OR_UNKNOWN" };
   }
   if (
     w.qualityRequirement === "must_stay_frontier" &&
@@ -282,8 +289,6 @@ function computeModelCostRat(params: {
     return addRat(mulRat(stdTotal, nonBatchShare), addRat(batchInCost, batchOutCost));
   }
 
-  // Non-stacking: batch tokens pay batch flat rate (not also cache discounted),
-  // non-batch tokens keep caching.
   const batchFlatCost = addRat(
     mulRat(mulRat(totalInputTokens, params.batchShare), batchInRate),
     mulRat(mulRat(totalOutputTokens, params.batchShare), batchOutRate)
@@ -296,7 +301,8 @@ export function evaluateScenarioWithRationalRef(
   title: string,
   description: string,
   manualVerifyRequired: boolean,
-  workloads: FixtureWorkloadInput[]
+  workloads: FixtureWorkloadInput[],
+  assumptions: EngineAssumptions = DEFAULT_ENGINE_ASSUMPTIONS
 ): EngineScenarioFixture {
   const excludedReasons: Record<string, string> = {};
   let listRefMicro = 0n;
@@ -311,11 +317,15 @@ export function evaluateScenarioWithRationalRef(
   let anyUnknownBaseline = false;
   let allZeroVolume = true;
 
+  const routingSplitRat = ratFromPct(assumptions.routingEasySharePct);
+  const cacheHitFrac = ratFromPct(assumptions.cacheReadHitPct);
+  const cacheWriteFrac = ratFromPct(assumptions.cacheWritePct);
+  const meterlineMultiplier = subRat(rat(1n), ratFromPct(assumptions.commitmentDiscountPct));
+
   for (const w of workloads) {
     if (w.requestsPerMonth > 0) allZeroVolume = false;
 
     if (
-      w.currentModel.verificationStatus !== "verified" ||
       w.currentModel.inputUsdPer1m === null ||
       w.currentModel.outputUsdPer1m === null
     ) {
@@ -329,7 +339,6 @@ export function evaluateScenarioWithRationalRef(
     const inTok = BigInt(w.avgInputTokens);
     const outTok = BigInt(w.avgOutputTokens);
 
-    // List reference (no existing cache or batch)
     const listCostRat = computeModelCostRat({
       model: w.currentModel,
       requests: req,
@@ -340,7 +349,6 @@ export function evaluateScenarioWithRationalRef(
       batchShare: rat(0n),
     });
 
-    // Existing baseline cost (honors existing cache & batch discounts)
     const existingCacheHitOfInput = ratFromPct(w.existingCacheHitPct);
     const existingBatch = ratFromPct(w.existingBatchPct);
     const baselineRat = computeModelCostRat({
@@ -364,20 +372,19 @@ export function evaluateScenarioWithRationalRef(
         eligiblePrimary.push(c);
       }
 
-      // Routing small-model pool ignores must_stay_frontier (handled by routing toggle)
       if (
         w.qualityRequirement !== "must_stay_frontier" &&
-        c.verificationStatus === "verified" &&
         c.inputUsdPer1m !== null &&
         c.outputUsdPer1m !== null &&
-        (!w.requiresToolCalling || c.toolCalling === "true") &&
-        (!w.requiresStrictJson || c.structuredOutput === "true")
+        c.contextWindow !== null &&
+        w.avgInputTokens + w.avgOutputTokens <= c.contextWindow &&
+        (!w.requiresToolCalling || c.toolCalling === "supported") &&
+        (!w.requiresStrictJson || c.structuredOutput === "supported")
       ) {
         eligibleSmallForRouting.push(c);
       }
     }
 
-    // Best primary candidate (not more expensive than baseline at list/existing rate)
     let primaryModel = w.currentModel;
     let primaryBaselineMatchCost = baselineRat;
     for (const c of eligiblePrimary) {
@@ -396,7 +403,6 @@ export function evaluateScenarioWithRationalRef(
       }
     }
 
-    // Best small routing candidate
     let smallModel = primaryModel;
     let smallModelListCost = primaryBaselineMatchCost;
     for (const c of eligibleSmallForRouting) {
@@ -415,12 +421,12 @@ export function evaluateScenarioWithRationalRef(
       }
     }
 
-    // Lever 1: Routing partition (40% easy when smallModel != primaryModel and strictly cheaper)
+    // Lever 1: Routing partition using assumptions.routingEasySharePct
     const canRoute =
       w.qualityRequirement !== "must_stay_frontier" &&
       smallModel.id !== primaryModel.id &&
       smallModelListCost.num * baselineRat.den < baselineRat.num * smallModelListCost.den;
-    const easyShare = canRoute ? rat(40n, 100n) : rat(0n);
+    const easyShare = canRoute ? routingSplitRat : rat(0n);
     const primaryShare = subRat(rat(1n), easyShare);
 
     const easyReq = mulRat(req, easyShare);
@@ -468,7 +474,14 @@ export function evaluateScenarioWithRationalRef(
 
     const afterDowngradeRat = addRat(primaryDowngradedCostRat, routedEasyCostRat);
 
-    // Lever 3: Prompt caching on allocated models (90% hit / 10% write on repeated prefix)
+    // Lever 3: Prompt caching subject to Low-Traffic Cache Rule
+    const repeatedPrefixTokens = Math.floor(
+      (w.avgInputTokens * w.repeatedPrefixPct) / 100
+    );
+    const passesLowTrafficCacheRule =
+      w.requestsPerMonth >= LOW_TRAFFIC_CACHE_MIN_REQUESTS &&
+      repeatedPrefixTokens >= LOW_TRAFFIC_CACHE_MIN_PREFIX_TOKENS;
+
     function cachePctFor(model: FixtureModelRate): { hit: Rational; write: Rational } {
       if (w.avgInputTokens <= 0 || w.repeatedPrefixPct <= 0) {
         return { hit: rat(0n), write: rat(0n) };
@@ -477,18 +490,18 @@ export function evaluateScenarioWithRationalRef(
         return { hit: rat(0n), write: rat(0n) };
       }
       const prefixShare = ratFromPct(w.repeatedPrefixPct);
-      // If same model kept and already caching >= prefixShare, honor existing cache hit
       if (model.id === w.currentModel.id && w.existingCacheHitPct > 0) {
-        const hit =
-          existingCacheHitOfInput.num * prefixShare.den >
-          prefixShare.num * existingCacheHitOfInput.den
-            ? existingCacheHitOfInput
-            : mulRat(prefixShare, rat(9n, 10n));
-        return { hit, write: rat(0n) };
+        return { hit: existingCacheHitOfInput, write: rat(0n) };
+      }
+      if (!passesLowTrafficCacheRule) {
+        return { hit: rat(0n), write: rat(0n) };
       }
       return {
-        hit: mulRat(prefixShare, rat(9n, 10n)),
-        write: model.cacheWriteUsdPer1m !== null ? mulRat(prefixShare, rat(1n, 10n)) : rat(0n),
+        hit: mulRat(prefixShare, cacheHitFrac),
+        write:
+          model.cacheWriteUsdPer1m !== null
+            ? mulRat(prefixShare, cacheWriteFrac)
+            : rat(0n),
       };
     }
 
@@ -521,7 +534,7 @@ export function evaluateScenarioWithRationalRef(
     );
     const afterCachingRat = addRat(primaryWithCacheRat, smallWithCacheRat);
 
-    // Lever 4: Batch pricing on batchEligiblePct (respecting existingBatchPct & stacking rules)
+    // Lever 4: Batch pricing
     const effectiveBatchShare = ratFromPct(w.batchEligiblePct);
     const primaryWithBatchRat = minRat(
       primaryWithCacheRat,
@@ -549,9 +562,9 @@ export function evaluateScenarioWithRationalRef(
     );
     const afterBatchRat = addRat(primaryWithBatchRat, smallWithBatchRat);
 
-    // Lever 5: Meterline 20% commitment last
+    // Lever 5: Meterline commitment discount last
     const finalRat = w.applyMeterline20Pct
-      ? mulRat(afterBatchRat, rat(80n, 100n))
+      ? mulRat(afterBatchRat, meterlineMultiplier)
       : afterBatchRat;
 
     const wListMicro = ratToMicroUsd(listCostRat);
@@ -594,6 +607,7 @@ export function evaluateScenarioWithRationalRef(
     title,
     description,
     manualVerifyRequired,
+    assumptions,
     workloads,
     expected: {
       status,
@@ -625,7 +639,6 @@ export function evaluateScenarioWithRationalRef(
   };
 }
 
-// Reusable synthetic & official-style fixture models for deterministic testing
 const MODEL_FRONTIER: FixtureModelRate = {
   id: "anthropic::claude-opus-5-5",
   inputUsdPer1m: 4.0,
@@ -636,8 +649,9 @@ const MODEL_FRONTIER: FixtureModelRate = {
   batchOutputUsdPer1m: 10.0,
   batchCachedInputUsdPer1m: 0.1,
   cacheBatchStacking: "verified_stacking",
-  toolCalling: "true",
-  structuredOutput: "true",
+  toolCalling: "supported",
+  structuredOutput: "supported",
+  contextWindow: 1_000_000,
   qualityTier: "high",
   verificationStatus: "verified",
 };
@@ -652,8 +666,9 @@ const MODEL_MID_NO_TOOLS: FixtureModelRate = {
   batchOutputUsdPer1m: null,
   batchCachedInputUsdPer1m: null,
   cacheBatchStacking: "non_stacking",
-  toolCalling: "false",
-  structuredOutput: "true",
+  toolCalling: "not_supported",
+  structuredOutput: "supported",
+  contextWindow: 128_000,
   qualityTier: "adequate",
   verificationStatus: "verified",
 };
@@ -668,8 +683,9 @@ const MODEL_MID_VERIFIED: FixtureModelRate = {
   batchOutputUsdPer1m: 5.0,
   batchCachedInputUsdPer1m: 0.05,
   cacheBatchStacking: "verified_stacking",
-  toolCalling: "true",
-  structuredOutput: "true",
+  toolCalling: "supported",
+  structuredOutput: "supported",
+  contextWindow: 1_050_000,
   qualityTier: "adequate",
   verificationStatus: "verified",
 };
@@ -684,8 +700,9 @@ const MODEL_SMALL_VERIFIED: FixtureModelRate = {
   batchOutputUsdPer1m: 0.25,
   batchCachedInputUsdPer1m: 0.005,
   cacheBatchStacking: "verified_stacking",
-  toolCalling: "true",
-  structuredOutput: "true",
+  toolCalling: "supported",
+  structuredOutput: "supported",
+  contextWindow: 1_050_000,
   qualityTier: "basic",
   verificationStatus: "verified",
 };
@@ -700,8 +717,9 @@ const MODEL_GROQ_NON_STACKING: FixtureModelRate = {
   batchOutputUsdPer1m: 0.355,
   batchCachedInputUsdPer1m: null,
   cacheBatchStacking: "non_stacking",
-  toolCalling: "true",
-  structuredOutput: "true",
+  toolCalling: "supported",
+  structuredOutput: "supported",
+  contextWindow: 131_072,
   qualityTier: "adequate",
   verificationStatus: "verified",
 };
@@ -718,6 +736,7 @@ const MODEL_UNKNOWN_PRICE: FixtureModelRate = {
   cacheBatchStacking: "non_stacking",
   toolCalling: "unknown",
   structuredOutput: "unknown",
+  contextWindow: 131_072,
   qualityTier: "adequate",
   verificationStatus: "unverified",
 };
@@ -798,7 +817,7 @@ export function buildAllEngineFixtures(): EngineScenarioFixture[] {
     evaluateScenarioWithRationalRef(
       "05_incompatible_model_excluded",
       "Incompatible model excluded",
-      "Cheaper model lacking toolCalling must be excluded with EXCLUDED_MISSING_TOOL_CALLING.",
+      "Cheaper model lacking toolCalling must be excluded with EXCLUDED_TOOL_CALLING_UNSUPPORTED_OR_UNKNOWN.",
       false,
       [
         makeWorkload({
@@ -887,7 +906,7 @@ export function buildAllEngineFixtures(): EngineScenarioFixture[] {
           requestsPerMonth: 100_000,
           avgInputTokens: 2_000,
           avgOutputTokens: 500,
-          repeatedPrefixPct: 50,
+          repeatedPrefixPct: 60,
           batchEligiblePct: 40,
           qualityRequirement: "cheapest_that_works",
           candidates: [MODEL_SMALL_VERIFIED],
@@ -943,7 +962,7 @@ export function buildAllEngineFixtures(): EngineScenarioFixture[] {
     evaluateScenarioWithRationalRef(
       "14_rounding_edge_case",
       "Half-up micro-dollar & cent rounding edge case",
-      "Odd token counts and fractional micro-dollars preserve exact lever-sum telescoping.",
+      "Odd token counts and fractional micro-dollars preserve exact lever-sum telescoping (low-traffic cache yields $0 below 1,000 req).",
       false,
       [
         makeWorkload({
@@ -955,6 +974,24 @@ export function buildAllEngineFixtures(): EngineScenarioFixture[] {
           qualityRequirement: "good_enough",
           candidates: [MODEL_MID_VERIFIED, MODEL_SMALL_VERIFIED],
           applyMeterline20Pct: true,
+        }),
+      ]
+    ),
+    evaluateScenarioWithRationalRef(
+      "15_low_traffic_cache_threshold",
+      "Low-traffic cache threshold (cache savings = $0)",
+      "500 requests/month (< 1,000 min) and 1,000 repeated prefix tokens (< 1,024 min) produce $0.00 caching savings under conservative low-traffic cache rule.",
+      false,
+      [
+        makeWorkload({
+          requestsPerMonth: 500,
+          avgInputTokens: 2_000,
+          avgOutputTokens: 500,
+          repeatedPrefixPct: 50,
+          batchEligiblePct: 0,
+          qualityRequirement: "must_stay_frontier",
+          candidates: [],
+          applyMeterline20Pct: false,
         }),
       ]
     ),
@@ -971,7 +1008,7 @@ async function main(): Promise<void> {
   );
   await writeFile(
     outPath,
-    JSON.stringify({ schemaVersion: "1.0", fixtures }, null, 2) + "\n",
+    JSON.stringify({ schemaVersion: "2.0", fixtures }, null, 2) + "\n",
     "utf8"
   );
   console.log(`Generated ${fixtures.length} engine fixtures -> ${outPath}`);
