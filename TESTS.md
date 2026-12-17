@@ -2,24 +2,26 @@
 
 **Test runner:** `npm test` (`vitest run`)  
 **Minimum assignment requirement:** ≥ 8 automated tests (≥ 5 cost engine including non-double-counting; ≥ 2 LLM intake validation).  
-**Current implemented tests:** 22 Stage 01/pricing tests + 14 engine fixture invariant tests below. *(Stage 02 engine implementation & Stage 05 LLM intake validation tests will be added during Days 4–5 and marked `TODO(user)` where pending.)*
+**Current implemented tests:** 22 Stage 01 catalogue tests + 5 verified-pricing tests + 3 reference-calculator sanity checks (and 3 `it.todo` real-engine contracts marked **pending engine**).
 
 ---
 
 ## Implemented Test Suites (Currently Passing)
 
-| File | Scope | Count | How to Run |
-|---|---|---|---|
-| `tests/foundation.test.ts` | Strict TypeScript Vitest smoke check | 1 | `npx vitest run tests/foundation.test.ts` |
-| `tests/catalog/pricing.test.ts` | Decimal-safe normalization, exponent bounds, underflow protection, `unknown` vs `0`, request/image/web-search separation, `-1` sentinels | 8 | `npx vitest run tests/catalog/pricing.test.ts` |
-| `tests/catalog/normalize.test.ts` | Creator vs. host separation, empty `canonical_slug` fallback, tri-state `unknown` caps, tag/tier/quantization, Zod rejection | 4 | `npx vitest run tests/catalog/normalize.test.ts` |
-| `tests/catalog/importer.test.ts` | Duplicate detection, price swings, idempotency, offline fallback, API outage/429 handling (mocked `fetch`) | 5 | `npx vitest run tests/catalog/importer.test.ts` |
-| `tests/catalog/import-cli.test.ts` | Outage CLI snapshot preservation (`live` & `verified`), missing/empty/corrupt file handling | 4 | `npx vitest run tests/catalog/import-cli.test.ts` |
-| `tests/pricing/verified-catalog.test.ts` | Validates `data/pricing/verified-catalog.json` & rejects missing `sourceUrl` or `checkedAt` | 2 | `npx vitest run tests/pricing/verified-catalog.test.ts` |
-| `tests/engine/invariants.test.ts` | Property-style invariant check across all 14 scenarios in `tests/engine/fixtures.json` using `scripts/reference-calc.ts` | 3 | `npx vitest run tests/engine/invariants.test.ts` |
+| File | Scope | Count | Type | How to Run |
+|---|---|---|---|---|
+| `tests/foundation.test.ts` | Strict TypeScript Vitest smoke check | 1 | Smoke check | `npx vitest run tests/foundation.test.ts` |
+| `tests/catalog/pricing.test.ts` | Decimal-safe normalization, exponent bounds, underflow protection, `unknown` vs `0`, request/image/web-search separation, `-1` sentinels | 8 | Stage 01 unit | `npx vitest run tests/catalog/pricing.test.ts` |
+| `tests/catalog/normalize.test.ts` | Creator vs. host separation, empty `canonical_slug` fallback, tri-state `unknown` caps, tag/tier/quantization, Zod rejection | 4 | Stage 01 unit | `npx vitest run tests/catalog/normalize.test.ts` |
+| `tests/catalog/importer.test.ts` | Duplicate detection, price swings, idempotency, offline fallback, API outage/429 handling (mocked `fetch`) | 5 | Stage 01 unit | `npx vitest run tests/catalog/importer.test.ts` |
+| `tests/catalog/import-cli.test.ts` | Outage CLI snapshot preservation (`live` & `verified`), missing/empty/corrupt file handling | 4 | Stage 01 CLI | `npx vitest run tests/catalog/import-cli.test.ts` |
+| `tests/pricing/verified-catalog.test.ts` | Validates `data/pricing/verified-catalog.json`, rejects missing `sourceUrl`/`checkedAt`, validates `shortContextMaxInputTokens`, and verifies 30-day `validUntil` reporting in `docs/PRICING_GAPS.md` | 5 | Pricing data | `npx vitest run tests/pricing/verified-catalog.test.ts` |
+| `tests/engine/invariants.test.ts` | **Reference sanity check (not real engine):** checks `tests/engine/fixtures.json` self-consistency against `scripts/reference-calc.ts` | 3 | Reference sanity check | `npx vitest run tests/engine/invariants.test.ts` |
 
-### Planned Tests (Days 4–5)
-- `TODO(user)`: Add `tests/engine/engine.test.ts` asserting `src/lib/engine/*` outputs match all 14 fixtures in `tests/engine/fixtures.json` (Day 4).
+### Pending Tests (`it.todo` / Planned for Days 4–5)
+- `tests/engine/invariants.test.ts` (**pending engine** — `it.todo`): Run real deterministic engine (`src/lib/engine/`) against all 14 scenarios in `tests/engine/fixtures.json` and enforce exact output + lever-sum invariant.
+- `tests/engine/invariants.test.ts` (**pending engine** — `it.todo`): Verify unverified offerings (`verificationStatus !== "verified"` or missing batch/cache fields) are never recommended.
+- `tests/engine/invariants.test.ts` (**pending engine** — `it.todo`): Verify long-context exclusion (`avgInputTokens > shortContextMaxInputTokens` -> `"long_context_pricing_unverified"`).
 - `TODO(user)`: Add `tests/intake/intake.test.ts` covering valid multi-workload JSON, malformed JSON fallback, unknown model ID remapping, and `$5/day` budget cap concurrency (Day 5).
 
 ---
