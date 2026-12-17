@@ -1,0 +1,1240 @@
+{
+  "schemaVersion": "1.0",
+  "fixtures": [
+    {
+      "id": "01_zero_requests",
+      "title": "Zero requests",
+      "description": "Zero monthly requests must produce $0.00 baseline, $0.00 savings, and no division-by-zero NaN.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 0,
+          "avgInputTokens": 2000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 50,
+          "batchEligiblePct": 50,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "good_enough",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": true,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6.2-sol",
+              "inputUsdPer1m": 2,
+              "outputUsdPer1m": 10,
+              "cachedInputUsdPer1m": 0.1,
+              "cacheWriteUsdPer1m": 2.5,
+              "batchInputUsdPer1m": 1,
+              "batchOutputUsdPer1m": 5,
+              "batchCachedInputUsdPer1m": 0.05,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "adequate",
+              "verificationStatus": "verified"
+            },
+            {
+              "id": "openai::gpt-6-luna",
+              "inputUsdPer1m": 0.1,
+              "outputUsdPer1m": 0.5,
+              "cachedInputUsdPer1m": 0.01,
+              "cacheWriteUsdPer1m": 0.125,
+              "batchInputUsdPer1m": 0.05,
+              "batchOutputUsdPer1m": 0.25,
+              "batchCachedInputUsdPer1m": 0.005,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "basic",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "zero_volume",
+        "excludedReasons": {
+          "openai::gpt-6-luna": "EXCLUDED_BELOW_QUALITY_TIER"
+        },
+        "listReferenceMicroUsd": "0",
+        "currentMonthlyMicroUsd": "0",
+        "afterRoutingMicroUsd": "0",
+        "afterDowngradeMicroUsd": "0",
+        "afterCachingMicroUsd": "0",
+        "afterBatchMicroUsd": "0",
+        "optimizedMonthlyMicroUsd": "0",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "0",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "0",
+        "annualSavingsMicroUsd": "0",
+        "display": {
+          "currentMonthlyUsd": "$0.00",
+          "optimizedMonthlyUsd": "$0.00",
+          "monthlySavingsUsd": "$0.00",
+          "annualSavingsUsd": "$0.00"
+        },
+        "workingSummary": "Workload: primary=anthropic::claude-opus-5-5, routed=none, base=$0.00 -> final=$0.00"
+      }
+    },
+    {
+      "id": "02_zero_input_tokens",
+      "title": "Zero input tokens",
+      "description": "Zero input tokens bills output tokens normally and yields $0 caching savings.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 100000,
+          "avgInputTokens": 0,
+          "avgOutputTokens": 1000,
+          "repeatedPrefixPct": 80,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "must_stay_frontier",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6.2-sol",
+              "inputUsdPer1m": 2,
+              "outputUsdPer1m": 10,
+              "cachedInputUsdPer1m": 0.1,
+              "cacheWriteUsdPer1m": 2.5,
+              "batchInputUsdPer1m": 1,
+              "batchOutputUsdPer1m": 5,
+              "batchCachedInputUsdPer1m": 0.05,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "adequate",
+              "verificationStatus": "verified"
+            },
+            {
+              "id": "openai::gpt-6-luna",
+              "inputUsdPer1m": 0.1,
+              "outputUsdPer1m": 0.5,
+              "cachedInputUsdPer1m": 0.01,
+              "cacheWriteUsdPer1m": 0.125,
+              "batchInputUsdPer1m": 0.05,
+              "batchOutputUsdPer1m": 0.25,
+              "batchCachedInputUsdPer1m": 0.005,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "basic",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {
+          "openai::gpt-6.2-sol": "EXCLUDED_BELOW_QUALITY_TIER",
+          "openai::gpt-6-luna": "EXCLUDED_BELOW_QUALITY_TIER"
+        },
+        "listReferenceMicroUsd": "2000000000",
+        "currentMonthlyMicroUsd": "2000000000",
+        "afterRoutingMicroUsd": "2000000000",
+        "afterDowngradeMicroUsd": "2000000000",
+        "afterCachingMicroUsd": "2000000000",
+        "afterBatchMicroUsd": "2000000000",
+        "optimizedMonthlyMicroUsd": "2000000000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "0",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "0",
+        "annualSavingsMicroUsd": "0",
+        "display": {
+          "currentMonthlyUsd": "$2000.00",
+          "optimizedMonthlyUsd": "$2000.00",
+          "monthlySavingsUsd": "$0.00",
+          "annualSavingsUsd": "$0.00"
+        },
+        "workingSummary": "Workload: primary=anthropic::claude-opus-5-5, routed=none, base=$2000.00 -> final=$2000.00"
+      }
+    },
+    {
+      "id": "03_existing_cache_discount",
+      "title": "Existing cache discount (incremental baseline)",
+      "description": "Model already caches 50% of input at $0.20/1M instead of $4/1M; savings must be measured against discounted baseline, not list price.",
+      "manualVerifyRequired": true,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 100000,
+          "avgInputTokens": 2000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 50,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 50,
+          "existingBatchPct": 0,
+          "qualityRequirement": "must_stay_frontier",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": true,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": []
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {},
+        "listReferenceMicroUsd": "1800000000",
+        "currentMonthlyMicroUsd": "1420000000",
+        "afterRoutingMicroUsd": "1420000000",
+        "afterDowngradeMicroUsd": "1420000000",
+        "afterCachingMicroUsd": "1420000000",
+        "afterBatchMicroUsd": "1420000000",
+        "optimizedMonthlyMicroUsd": "1136000000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "0",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "284000000"
+        },
+        "monthlySavingsMicroUsd": "284000000",
+        "annualSavingsMicroUsd": "3408000000",
+        "display": {
+          "currentMonthlyUsd": "$1420.00",
+          "optimizedMonthlyUsd": "$1136.00",
+          "monthlySavingsUsd": "$284.00",
+          "annualSavingsUsd": "$3408.00"
+        },
+        "workingSummary": "Workload: primary=anthropic::claude-opus-5-5, routed=none, base=$1420.00 -> final=$1136.00"
+      }
+    },
+    {
+      "id": "04_existing_batch_discount",
+      "title": "Existing batch discount",
+      "description": "Workload already runs 100% on Batch API; batch lever adds $0 new savings.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 50000,
+          "avgInputTokens": 1000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 0,
+          "batchEligiblePct": 100,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 100,
+          "qualityRequirement": "must_stay_frontier",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": []
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {},
+        "listReferenceMicroUsd": "700000000",
+        "currentMonthlyMicroUsd": "350000000",
+        "afterRoutingMicroUsd": "350000000",
+        "afterDowngradeMicroUsd": "350000000",
+        "afterCachingMicroUsd": "350000000",
+        "afterBatchMicroUsd": "350000000",
+        "optimizedMonthlyMicroUsd": "350000000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "0",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "0",
+        "annualSavingsMicroUsd": "0",
+        "display": {
+          "currentMonthlyUsd": "$350.00",
+          "optimizedMonthlyUsd": "$350.00",
+          "monthlySavingsUsd": "$0.00",
+          "annualSavingsUsd": "$0.00"
+        },
+        "workingSummary": "Workload: primary=anthropic::claude-opus-5-5, routed=none, base=$350.00 -> final=$350.00"
+      }
+    },
+    {
+      "id": "05_incompatible_model_excluded",
+      "title": "Incompatible model excluded",
+      "description": "Cheaper model lacking toolCalling must be excluded with EXCLUDED_MISSING_TOOL_CALLING.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 100000,
+          "avgInputTokens": 2000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 0,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "good_enough",
+          "requiresToolCalling": true,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "synthetic::cheap-no-tools",
+              "inputUsdPer1m": 0.5,
+              "outputUsdPer1m": 1.5,
+              "cachedInputUsdPer1m": null,
+              "cacheWriteUsdPer1m": null,
+              "batchInputUsdPer1m": null,
+              "batchOutputUsdPer1m": null,
+              "batchCachedInputUsdPer1m": null,
+              "cacheBatchStacking": "non_stacking",
+              "toolCalling": "false",
+              "structuredOutput": "true",
+              "qualityTier": "adequate",
+              "verificationStatus": "verified"
+            },
+            {
+              "id": "openai::gpt-6.2-sol",
+              "inputUsdPer1m": 2,
+              "outputUsdPer1m": 10,
+              "cachedInputUsdPer1m": 0.1,
+              "cacheWriteUsdPer1m": 2.5,
+              "batchInputUsdPer1m": 1,
+              "batchOutputUsdPer1m": 5,
+              "batchCachedInputUsdPer1m": 0.05,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "adequate",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {
+          "synthetic::cheap-no-tools": "EXCLUDED_MISSING_TOOL_CALLING"
+        },
+        "listReferenceMicroUsd": "1800000000",
+        "currentMonthlyMicroUsd": "1800000000",
+        "afterRoutingMicroUsd": "1800000000",
+        "afterDowngradeMicroUsd": "900000000",
+        "afterCachingMicroUsd": "900000000",
+        "afterBatchMicroUsd": "900000000",
+        "optimizedMonthlyMicroUsd": "900000000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "900000000",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "900000000",
+        "annualSavingsMicroUsd": "10800000000",
+        "display": {
+          "currentMonthlyUsd": "$1800.00",
+          "optimizedMonthlyUsd": "$900.00",
+          "monthlySavingsUsd": "$900.00",
+          "annualSavingsUsd": "$10800.00"
+        },
+        "workingSummary": "Workload: primary=openai::gpt-6.2-sol, routed=none, base=$1800.00 -> final=$900.00"
+      }
+    },
+    {
+      "id": "06_unknown_pricing_excluded",
+      "title": "Unknown pricing excluded",
+      "description": "Unverified/null-priced candidate is excluded, and null-priced baseline reports unknown_pricing.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 100000,
+          "avgInputTokens": 2000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 0,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "good_enough",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "groq::meta-llama/llama-3.3-70b-versatile",
+            "inputUsdPer1m": null,
+            "outputUsdPer1m": null,
+            "cachedInputUsdPer1m": null,
+            "cacheWriteUsdPer1m": null,
+            "batchInputUsdPer1m": null,
+            "batchOutputUsdPer1m": null,
+            "batchCachedInputUsdPer1m": null,
+            "cacheBatchStacking": "non_stacking",
+            "toolCalling": "unknown",
+            "structuredOutput": "unknown",
+            "qualityTier": "adequate",
+            "verificationStatus": "unverified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6-luna",
+              "inputUsdPer1m": 0.1,
+              "outputUsdPer1m": 0.5,
+              "cachedInputUsdPer1m": 0.01,
+              "cacheWriteUsdPer1m": 0.125,
+              "batchInputUsdPer1m": 0.05,
+              "batchOutputUsdPer1m": 0.25,
+              "batchCachedInputUsdPer1m": 0.005,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "basic",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "unknown_pricing",
+        "excludedReasons": {
+          "groq::meta-llama/llama-3.3-70b-versatile": "BASELINE_UNKNOWN_PRICING"
+        },
+        "listReferenceMicroUsd": "0",
+        "currentMonthlyMicroUsd": "0",
+        "afterRoutingMicroUsd": "0",
+        "afterDowngradeMicroUsd": "0",
+        "afterCachingMicroUsd": "0",
+        "afterBatchMicroUsd": "0",
+        "optimizedMonthlyMicroUsd": "0",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "0",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "0",
+        "annualSavingsMicroUsd": "0",
+        "display": {
+          "currentMonthlyUsd": "$0.00",
+          "optimizedMonthlyUsd": "$0.00",
+          "monthlySavingsUsd": "$0.00",
+          "annualSavingsUsd": "$0.00"
+        },
+        "workingSummary": "Workload: baseline pricing unknown -> excluded"
+      }
+    },
+    {
+      "id": "07_multiple_workloads_summed",
+      "title": "Multiple workloads summed",
+      "description": "Two distinct workloads aggregate cleanly and annual equals 12 x monthly.",
+      "manualVerifyRequired": true,
+      "workloads": [
+        {
+          "label": "Chat Assistant",
+          "requestsPerMonth": 100000,
+          "avgInputTokens": 1000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 0,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "good_enough",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6.2-sol",
+              "inputUsdPer1m": 2,
+              "outputUsdPer1m": 10,
+              "cachedInputUsdPer1m": 0.1,
+              "cacheWriteUsdPer1m": 2.5,
+              "batchInputUsdPer1m": 1,
+              "batchOutputUsdPer1m": 5,
+              "batchCachedInputUsdPer1m": 0.05,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "adequate",
+              "verificationStatus": "verified"
+            }
+          ]
+        },
+        {
+          "label": "Ticket Tagger",
+          "requestsPerMonth": 200000,
+          "avgInputTokens": 500,
+          "avgOutputTokens": 100,
+          "repeatedPrefixPct": 0,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "cheapest_that_works",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6-luna",
+              "inputUsdPer1m": 0.1,
+              "outputUsdPer1m": 0.5,
+              "cachedInputUsdPer1m": 0.01,
+              "cacheWriteUsdPer1m": 0.125,
+              "batchInputUsdPer1m": 0.05,
+              "batchOutputUsdPer1m": 0.25,
+              "batchCachedInputUsdPer1m": 0.005,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "basic",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {},
+        "listReferenceMicroUsd": "2200000000",
+        "currentMonthlyMicroUsd": "2200000000",
+        "afterRoutingMicroUsd": "2200000000",
+        "afterDowngradeMicroUsd": "720000000",
+        "afterCachingMicroUsd": "720000000",
+        "afterBatchMicroUsd": "720000000",
+        "optimizedMonthlyMicroUsd": "720000000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "1480000000",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "1480000000",
+        "annualSavingsMicroUsd": "17760000000",
+        "display": {
+          "currentMonthlyUsd": "$2200.00",
+          "optimizedMonthlyUsd": "$720.00",
+          "monthlySavingsUsd": "$1480.00",
+          "annualSavingsUsd": "$17760.00"
+        },
+        "workingSummary": "Chat Assistant: primary=openai::gpt-6.2-sol, routed=none, base=$1400.00 -> final=$700.00 | Ticket Tagger: primary=openai::gpt-6-luna, routed=none, base=$800.00 -> final=$20.00"
+      }
+    },
+    {
+      "id": "08_routing_split_partitions_correctly",
+      "title": "Routing split partitions traffic",
+      "description": "40% easy traffic routes to small model while 60% stays on primary downgrade pool without double-counting.",
+      "manualVerifyRequired": true,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 100000,
+          "avgInputTokens": 2000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 0,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "good_enough",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6.2-sol",
+              "inputUsdPer1m": 2,
+              "outputUsdPer1m": 10,
+              "cachedInputUsdPer1m": 0.1,
+              "cacheWriteUsdPer1m": 2.5,
+              "batchInputUsdPer1m": 1,
+              "batchOutputUsdPer1m": 5,
+              "batchCachedInputUsdPer1m": 0.05,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "adequate",
+              "verificationStatus": "verified"
+            },
+            {
+              "id": "openai::gpt-6-luna",
+              "inputUsdPer1m": 0.1,
+              "outputUsdPer1m": 0.5,
+              "cachedInputUsdPer1m": 0.01,
+              "cacheWriteUsdPer1m": 0.125,
+              "batchInputUsdPer1m": 0.05,
+              "batchOutputUsdPer1m": 0.25,
+              "batchCachedInputUsdPer1m": 0.005,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "basic",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {
+          "openai::gpt-6-luna": "EXCLUDED_BELOW_QUALITY_TIER"
+        },
+        "listReferenceMicroUsd": "1800000000",
+        "currentMonthlyMicroUsd": "1800000000",
+        "afterRoutingMicroUsd": "1098000000",
+        "afterDowngradeMicroUsd": "558000000",
+        "afterCachingMicroUsd": "558000000",
+        "afterBatchMicroUsd": "558000000",
+        "optimizedMonthlyMicroUsd": "558000000",
+        "leversMicroUsd": {
+          "routing": "702000000",
+          "downgrade": "540000000",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "1242000000",
+        "annualSavingsMicroUsd": "14904000000",
+        "display": {
+          "currentMonthlyUsd": "$1800.00",
+          "optimizedMonthlyUsd": "$558.00",
+          "monthlySavingsUsd": "$1242.00",
+          "annualSavingsUsd": "$14904.00"
+        },
+        "workingSummary": "Workload: primary=openai::gpt-6.2-sol, routed=openai::gpt-6-luna, base=$1800.00 -> final=$558.00"
+      }
+    },
+    {
+      "id": "09_cache_and_batch_overlap",
+      "title": "Cache + batch overlap (non-stacking provider)",
+      "description": "On Groq non-stacking policy, batch tokens do not also claim cache discounts.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 1000000,
+          "avgInputTokens": 2000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 60,
+          "batchEligiblePct": 50,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "must_stay_frontier",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "groq::openai/gpt-oss-120b",
+            "inputUsdPer1m": 0.33,
+            "outputUsdPer1m": 0.71,
+            "cachedInputUsdPer1m": 0.165,
+            "cacheWriteUsdPer1m": null,
+            "batchInputUsdPer1m": 0.165,
+            "batchOutputUsdPer1m": 0.355,
+            "batchCachedInputUsdPer1m": null,
+            "cacheBatchStacking": "non_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "adequate",
+            "verificationStatus": "verified"
+          },
+          "candidates": []
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {},
+        "listReferenceMicroUsd": "1015000000",
+        "currentMonthlyMicroUsd": "1015000000",
+        "afterRoutingMicroUsd": "1015000000",
+        "afterDowngradeMicroUsd": "1015000000",
+        "afterCachingMicroUsd": "836800000",
+        "afterBatchMicroUsd": "672150000",
+        "optimizedMonthlyMicroUsd": "672150000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "0",
+          "caching": "178200000",
+          "batch": "164650000",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "342850000",
+        "annualSavingsMicroUsd": "4114200000",
+        "display": {
+          "currentMonthlyUsd": "$1015.00",
+          "optimizedMonthlyUsd": "$672.15",
+          "monthlySavingsUsd": "$342.85",
+          "annualSavingsUsd": "$4114.20"
+        },
+        "workingSummary": "Workload: primary=groq::openai/gpt-oss-120b, routed=none, base=$1015.00 -> final=$672.15"
+      }
+    },
+    {
+      "id": "10_meterline_20pct_applied_once",
+      "title": "Meterline 20% commitment applied once last",
+      "description": "20% committed discount applies once to post-optimization spend after downgrade + caching + batch.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 100000,
+          "avgInputTokens": 2000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 50,
+          "batchEligiblePct": 40,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "cheapest_that_works",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": true,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6-luna",
+              "inputUsdPer1m": 0.1,
+              "outputUsdPer1m": 0.5,
+              "cachedInputUsdPer1m": 0.01,
+              "cacheWriteUsdPer1m": 0.125,
+              "batchInputUsdPer1m": 0.05,
+              "batchOutputUsdPer1m": 0.25,
+              "batchCachedInputUsdPer1m": 0.005,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "basic",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {},
+        "listReferenceMicroUsd": "1800000000",
+        "currentMonthlyMicroUsd": "1800000000",
+        "afterRoutingMicroUsd": "1800000000",
+        "afterDowngradeMicroUsd": "45000000",
+        "afterCachingMicroUsd": "37150000",
+        "afterBatchMicroUsd": "29720000",
+        "optimizedMonthlyMicroUsd": "23776000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "1755000000",
+          "caching": "7850000",
+          "batch": "7430000",
+          "meterline20Pct": "5944000"
+        },
+        "monthlySavingsMicroUsd": "1776224000",
+        "annualSavingsMicroUsd": "21314688000",
+        "display": {
+          "currentMonthlyUsd": "$1800.00",
+          "optimizedMonthlyUsd": "$23.78",
+          "monthlySavingsUsd": "$1776.22",
+          "annualSavingsUsd": "$21314.69"
+        },
+        "workingSummary": "Workload: primary=openai::gpt-6-luna, routed=none, base=$1800.00 -> final=$23.78"
+      }
+    },
+    {
+      "id": "11_annual_equals_12x_monthly",
+      "title": "Annual equals 12x monthly invariant",
+      "description": "Verifies exact annual = 12 * monthly savings in micro-dollars.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 250000,
+          "avgInputTokens": 1200,
+          "avgOutputTokens": 300,
+          "repeatedPrefixPct": 0,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "cheapest_that_works",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6-luna",
+              "inputUsdPer1m": 0.1,
+              "outputUsdPer1m": 0.5,
+              "cachedInputUsdPer1m": 0.01,
+              "cacheWriteUsdPer1m": 0.125,
+              "batchInputUsdPer1m": 0.05,
+              "batchOutputUsdPer1m": 0.25,
+              "batchCachedInputUsdPer1m": 0.005,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "basic",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {},
+        "listReferenceMicroUsd": "2700000000",
+        "currentMonthlyMicroUsd": "2700000000",
+        "afterRoutingMicroUsd": "2700000000",
+        "afterDowngradeMicroUsd": "67500000",
+        "afterCachingMicroUsd": "67500000",
+        "afterBatchMicroUsd": "67500000",
+        "optimizedMonthlyMicroUsd": "67500000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "2632500000",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "2632500000",
+        "annualSavingsMicroUsd": "31590000000",
+        "display": {
+          "currentMonthlyUsd": "$2700.00",
+          "optimizedMonthlyUsd": "$67.50",
+          "monthlySavingsUsd": "$2632.50",
+          "annualSavingsUsd": "$31590.00"
+        },
+        "workingSummary": "Workload: primary=openai::gpt-6-luna, routed=none, base=$2700.00 -> final=$67.50"
+      }
+    },
+    {
+      "id": "12_already_optimal_zero_savings",
+      "title": "Already optimal setup (zero savings)",
+      "description": "Workload already uses cheapest qualified model with no prefix/batch eligibility; savings = $0.00.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 100000,
+          "avgInputTokens": 2000,
+          "avgOutputTokens": 500,
+          "repeatedPrefixPct": 0,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "cheapest_that_works",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "openai::gpt-6-luna",
+            "inputUsdPer1m": 0.1,
+            "outputUsdPer1m": 0.5,
+            "cachedInputUsdPer1m": 0.01,
+            "cacheWriteUsdPer1m": 0.125,
+            "batchInputUsdPer1m": 0.05,
+            "batchOutputUsdPer1m": 0.25,
+            "batchCachedInputUsdPer1m": 0.005,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "basic",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6.2-sol",
+              "inputUsdPer1m": 2,
+              "outputUsdPer1m": 10,
+              "cachedInputUsdPer1m": 0.1,
+              "cacheWriteUsdPer1m": 2.5,
+              "batchInputUsdPer1m": 1,
+              "batchOutputUsdPer1m": 5,
+              "batchCachedInputUsdPer1m": 0.05,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "adequate",
+              "verificationStatus": "verified"
+            },
+            {
+              "id": "anthropic::claude-opus-5-5",
+              "inputUsdPer1m": 4,
+              "outputUsdPer1m": 20,
+              "cachedInputUsdPer1m": 0.2,
+              "cacheWriteUsdPer1m": 5,
+              "batchInputUsdPer1m": 2,
+              "batchOutputUsdPer1m": 10,
+              "batchCachedInputUsdPer1m": 0.1,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "high",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {},
+        "listReferenceMicroUsd": "45000000",
+        "currentMonthlyMicroUsd": "45000000",
+        "afterRoutingMicroUsd": "45000000",
+        "afterDowngradeMicroUsd": "45000000",
+        "afterCachingMicroUsd": "45000000",
+        "afterBatchMicroUsd": "45000000",
+        "optimizedMonthlyMicroUsd": "45000000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "0",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "0",
+        "annualSavingsMicroUsd": "0",
+        "display": {
+          "currentMonthlyUsd": "$45.00",
+          "optimizedMonthlyUsd": "$45.00",
+          "monthlySavingsUsd": "$0.00",
+          "annualSavingsUsd": "$0.00"
+        },
+        "workingSummary": "Workload: primary=openai::gpt-6-luna, routed=none, base=$45.00 -> final=$45.00"
+      }
+    },
+    {
+      "id": "13_very_large_workload",
+      "title": "Very large workload (no overflow)",
+      "description": "50,000,000 monthly requests x 4,000 input / 1,000 output tokens handled cleanly via BigInt.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 50000000,
+          "avgInputTokens": 4000,
+          "avgOutputTokens": 1000,
+          "repeatedPrefixPct": 0,
+          "batchEligiblePct": 0,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "cheapest_that_works",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": true,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6-luna",
+              "inputUsdPer1m": 0.1,
+              "outputUsdPer1m": 0.5,
+              "cachedInputUsdPer1m": 0.01,
+              "cacheWriteUsdPer1m": 0.125,
+              "batchInputUsdPer1m": 0.05,
+              "batchOutputUsdPer1m": 0.25,
+              "batchCachedInputUsdPer1m": 0.005,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "basic",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {},
+        "listReferenceMicroUsd": "1800000000000",
+        "currentMonthlyMicroUsd": "1800000000000",
+        "afterRoutingMicroUsd": "1800000000000",
+        "afterDowngradeMicroUsd": "45000000000",
+        "afterCachingMicroUsd": "45000000000",
+        "afterBatchMicroUsd": "45000000000",
+        "optimizedMonthlyMicroUsd": "36000000000",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "1755000000000",
+          "caching": "0",
+          "batch": "0",
+          "meterline20Pct": "9000000000"
+        },
+        "monthlySavingsMicroUsd": "1764000000000",
+        "annualSavingsMicroUsd": "21168000000000",
+        "display": {
+          "currentMonthlyUsd": "$1800000.00",
+          "optimizedMonthlyUsd": "$36000.00",
+          "monthlySavingsUsd": "$1764000.00",
+          "annualSavingsUsd": "$21168000.00"
+        },
+        "workingSummary": "Workload: primary=openai::gpt-6-luna, routed=none, base=$1800000.00 -> final=$36000.00"
+      }
+    },
+    {
+      "id": "14_rounding_edge_case",
+      "title": "Half-up micro-dollar & cent rounding edge case",
+      "description": "Odd token counts and fractional micro-dollars preserve exact lever-sum telescoping.",
+      "manualVerifyRequired": false,
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 333,
+          "avgInputTokens": 777,
+          "avgOutputTokens": 111,
+          "repeatedPrefixPct": 33,
+          "batchEligiblePct": 25,
+          "existingCacheHitPct": 0,
+          "existingBatchPct": 0,
+          "qualityRequirement": "good_enough",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": true,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "true",
+            "structuredOutput": "true",
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6.2-sol",
+              "inputUsdPer1m": 2,
+              "outputUsdPer1m": 10,
+              "cachedInputUsdPer1m": 0.1,
+              "cacheWriteUsdPer1m": 2.5,
+              "batchInputUsdPer1m": 1,
+              "batchOutputUsdPer1m": 5,
+              "batchCachedInputUsdPer1m": 0.05,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "adequate",
+              "verificationStatus": "verified"
+            },
+            {
+              "id": "openai::gpt-6-luna",
+              "inputUsdPer1m": 0.1,
+              "outputUsdPer1m": 0.5,
+              "cachedInputUsdPer1m": 0.01,
+              "cacheWriteUsdPer1m": 0.125,
+              "batchInputUsdPer1m": 0.05,
+              "batchOutputUsdPer1m": 0.25,
+              "batchCachedInputUsdPer1m": 0.005,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "true",
+              "structuredOutput": "true",
+              "qualityTier": "basic",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {
+          "openai::gpt-6-luna": "EXCLUDED_BELOW_QUALITY_TIER"
+        },
+        "listReferenceMicroUsd": "1774224",
+        "currentMonthlyMicroUsd": "1774224",
+        "afterRoutingMicroUsd": "1082277",
+        "afterDowngradeMicroUsd": "550009",
+        "afterCachingMicroUsd": "462285",
+        "afterBatchMicroUsd": "404500",
+        "optimizedMonthlyMicroUsd": "323600",
+        "leversMicroUsd": {
+          "routing": "691947",
+          "downgrade": "532268",
+          "caching": "87724",
+          "batch": "57785",
+          "meterline20Pct": "80900"
+        },
+        "monthlySavingsMicroUsd": "1450624",
+        "annualSavingsMicroUsd": "17407488",
+        "display": {
+          "currentMonthlyUsd": "$1.77",
+          "optimizedMonthlyUsd": "$0.32",
+          "monthlySavingsUsd": "$1.45",
+          "annualSavingsUsd": "$17.41"
+        },
+        "workingSummary": "Workload: primary=openai::gpt-6.2-sol, routed=openai::gpt-6-luna, base=$1.77 -> final=$0.32"
+      }
+    }
+  ]
+}
