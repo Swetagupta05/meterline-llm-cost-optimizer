@@ -674,4 +674,86 @@ describe("real deterministic engine (`src/lib/engine/`)", () => {
     );
     expect(withCustomAssumptions.assumptions.commitmentDiscountPct).toBe(10);
   });
+
+  it("holds sum(levers) === currentMonthlyMicroUsd - finalMonthlyMicroUsd across 50 seeded randomized scenarios", async () => {
+    const models = await loadVerifiedCatalogModels();
+    const pricedIds = models
+      .filter((m) => m.inputUsdPer1m !== null && m.outputUsdPer1m !== null)
+      .map((m) => m.id);
+
+    // Deterministic Mulberry32 PRNG for reproducible fuzz testing
+    let seed = 20261218;
+    const nextRand = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const randInt = (min: number, max: number) =>
+      Math.floor(nextRand() * (max - min + 1)) + min;
+    const pick = <T,>(arr: readonly T[]): T => arr[randInt(0, arr.length - 1)]!;
+
+    const qualities = [
+      "must_stay_frontier",
+      "good_enough",
+      "cheapest_that_works",
+    ] as const;
+    const runDates = ["2026-12-17", "2027-01-12", "2027-01-13"] as const;
+
+    for (let trial = 0; trial < 50; trial += 1) {
+      const cacheReadHitPct = randInt(0, 95);
+      const cacheWritePct = randInt(0, 100 - cacheReadHitPct);
+      const assumptions: EngineAssumptions = {
+        routingEasySharePct: randInt(0, 80),
+        cacheReadHitPct,
+        cacheWritePct,
+        commitmentDiscountPct: randInt(0, 50),
+        lowTrafficMinRequests: pick([0, 100, 1_000, 5_000]),
+        lowTrafficMinPrefixTokens: pick([0, 512, 1_024]),
+      };
+
+      const workloadCount = randInt(1, 3);
+      const workloads: EngineWorkloadInput[] = Array.from(
+        { length: workloadCount },
+        (_, i) => ({
+          label: `Seeded Workload ${trial}-${i}`,
+          requestsPerMonth: pick([0, 50, 500, randInt(1_000, 2_000_000)]),
+          avgInputTokens: pick([0, 250, randInt(500, 150_000)]),
+          avgOutputTokens: randInt(1, 32_000),
+          repeatedPrefixPct: randInt(0, 90),
+          batchEligiblePct: randInt(0, 100),
+          existingCacheHitPct: randInt(0, 40),
+          existingBatchPct: randInt(0, 40),
+          qualityRequirement: pick(qualities),
+          requiresToolCalling: nextRand() > 0.5,
+          requiresStrictJson: nextRand() > 0.5,
+          applyMeterline20Pct: nextRand() > 0.2,
+          currentModelId: pick(pricedIds),
+        })
+      );
+
+      const report = computeReport(
+        models,
+        workloads,
+        assumptions,
+        pick(runDates)
+      );
+
+      const leverSum =
+        report.totals.leversMicroUsd.routing +
+        report.totals.leversMicroUsd.downgrade +
+        report.totals.leversMicroUsd.caching +
+        report.totals.leversMicroUsd.batch +
+        report.totals.leversMicroUsd.meterline20Pct;
+
+      expect(leverSum, `trial ${trial}: leverSum`).toBe(
+        report.totals.currentMonthlyMicroUsd - report.totals.finalMonthlyMicroUsd
+      );
+      expect(report.totals.monthlySavingsMicroUsd).toBe(leverSum);
+      expect(report.totals.annualSavingsMicroUsd).toBe(leverSum * 12n);
+      expect(
+        report.totals.finalMonthlyMicroUsd <= report.totals.currentMonthlyMicroUsd
+      ).toBe(true);
+    }
+  });
 });
