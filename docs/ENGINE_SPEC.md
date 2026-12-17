@@ -4,9 +4,17 @@
 
 ---
 
-## a) Fixed Lever Order & Non-Double-Counting Rule
+## a) Fixed Lever Order, Assumptions & Non-Double-Counting Rule
 
 Every workload is evaluated as a coherent allocation of its monthly requests $N$. Later levers operate **strictly on the cost remaining after earlier levers**, guaranteeing that savings never overlap or double-count.
+
+All default engine percentages live in the single typed `ASSUMPTIONS` object ([src/lib/engine/assumptions.ts](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/src/lib/engine/assumptions.ts)):
+- `routingEasySharePct = 40`
+- `cacheReadHitPct = 90`
+- `cacheWritePct = 10`
+- `commitmentDiscountPct = 20`
+
+**UI & Report Visibility Requirement:** All four `ASSUMPTIONS` (values, labels, and rationales) **must be displayed in the Results UI as visible/editable assumptions** and **persisted visibly in the public `/report/[id]` snapshot** so any engineer can inspect and challenge every parameter.
 
 Exact lever order:
 1. **Routing Partition** (only if `qualityRequirement !== "must_stay_frontier"` and a strictly cheaper qualified small model exists):
@@ -51,11 +59,14 @@ If a workload already uses prompt caching (`existingCacheHitPct > 0`) or batch p
 
 ---
 
-## d) Unknown Pricing, Incompatible Capabilities, Zero Requests & Zero Input Tokens
+## d) Unknown Pricing, Long-Context Rule, Incompatible Capabilities, Zero Requests & Zero Input Tokens
 
-- **Unknown pricing** (`inputUsdPer1m === null` or `outputUsdPer1m === null` or `verificationStatus !== "verified_official"`):
-  - If an *alternative* candidate has unknown pricing: **excluded** from recommendations with reason code `EXCLUDED_UNKNOWN_PRICING` (never treated as `$0`).
+- **Unknown or unverified pricing** (`inputUsdPer1m === null` or `outputUsdPer1m === null` or `verificationStatus !== "verified"`):
+  - If an *alternative* candidate is unverified or missing required pricing/batch/cache fields: **excluded** from recommendations with reason code `EXCLUDED_UNKNOWN_PRICING` or `EXCLUDED_UNVERIFIED_OFFERING` (never treated as `$0`).
   - If the *current baseline* model has unknown pricing: return explicit `baselineStatus: "unknown_pricing"` with null/excluded dollar totals and a clear message (never silently `$0`).
+- **Long-Context Rule (`shortContextMaxInputTokens`)**:
+  - Every entry in `data/pricing/verified-catalog.json` carries `shortContextMaxInputTokens` (`number | null`, e.g., `272000` for OpenAI GPT-6.x, `100000` for Anthropic Claude Haiku 5.5, `null` where flat rate applies across the full context window).
+  - If `entry.shortContextMaxInputTokens !== null` and `workload.avgInputTokens > entry.shortContextMaxInputTokens`, the model **must be excluded** with reason code **`long_context_pricing_unverified`** unless a verified long-context rate table entry exists for that model. Never apply short-context rates to long-context inputs.
 - **Incompatible capabilities**:
   - If workload requires `requiresToolCalling === true` and candidate `toolCalling !== "true"`, exclude with `EXCLUDED_MISSING_TOOL_CALLING` (so `'unknown'` is treated conservatively as ineligible!).
   - If `requiresStrictJson === true` and candidate `structuredOutput !== "true"`, exclude with `EXCLUDED_MISSING_STRUCTURED_OUTPUT`.

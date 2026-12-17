@@ -122,6 +122,7 @@
   - Click `"Copy Public Link"` or `"Edit Workloads"`, or act on the Meterline CTA.
 - **Required Displayed Data**:
   - `currentMonthlyUsd`, `optimizedMonthlyUsd`, `monthlySavingsUsd`, `annualSavingsUsd` (`12 × monthly`), `savingsPct`, and separate disclosure of the fictional Meterline 20% committed-capacity assumption.
+  - **Visible & Editable `ASSUMPTIONS` Panel**: Must display all four constants from `ASSUMPTIONS` (`routingEasySharePct = 40%`, `cacheReadHitPct = 90%`, `cacheWritePct = 10%`, `commitmentDiscountPct = 20%`) with their labels and rationales, allowing users to inspect/adjust them in the Results view before saving.
   - **Single CTA with simple threshold message**:
     - If `monthlySavingsUsd >= 1000`: *"High-impact savings ($X/mo): talk to Meterline about committed capacity & automated routing."*
     - If `monthlySavingsUsd < 50`: *"Your stack is already lean ($X/mo potential)—save your report or review the assumptions below."*
@@ -145,7 +146,7 @@
 - **Required Projection Fields (Strict Allowlist)**:
   - `id` (UUID v4), `createdAt`, `catalogVersion`, `pricingCheckedDate`.
   - `sanitizedWorkloads`: **generic labels only** (`"Workload 1"`, `"Workload 2"`, or task type—**never** user-entered free-text labels, raw descriptions, emails, company names, or roles), provider/model ID, volumes, token counts, task type, quality tier, prefix%, batch%.
-  - `engineResult`: deterministic totals, per-line recommendations, top-3 options, lever breakdown, source URLs.
+  - `engineResult`: deterministic totals, per-line recommendations, top-3 options, lever breakdown, source URLs, and **visible `ASSUMPTIONS` snapshot** (`routingEasySharePct`, `cacheReadHitPct`, `cacheWritePct`, `commitmentDiscountPct` with labels and rationales).
 - **Metadata**: Static `<title>`, description, Open Graph, and Twitter/X card meta tags (no dynamic OG image generation in P0); `robots: { index: false, follow: false }`.
 - **Validation**: Non-UUID or unknown `id` returns HTTP `404`.
 - **States**: *Loading* (SSR), *404* (clean not-found state with `/` link), *Error* (500 message), *Success* (immutable report render).
