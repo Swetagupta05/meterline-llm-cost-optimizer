@@ -1,17 +1,16 @@
-export default function HomePage() {
+import { MeterlineWorkspace } from "@/components/meterline/MeterlineWorkspace";
+import { loadVerifiedCatalog } from "@/lib/pricing/load-verified-catalog";
+
+export const dynamic = "force-dynamic";
+
+export default async function HomePage() {
+  const catalog = await loadVerifiedCatalog();
+  const initialRunDate = new Date().toISOString().slice(0, 10);
+
   return (
-    <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
-      <p className="text-xs font-semibold uppercase tracking-widest text-emerald-400">
-        Stage 01 — Data Foundation
-      </p>
-      <h1 className="mt-3 text-3xl font-bold tracking-tight text-white">
-        Meterline — LLM Cost Optimizer
-      </h1>
-      <p className="mt-4 text-base leading-relaxed text-slate-300">
-        Foundation build in progress. Stage 01 establishes the normalized model
-        catalogue, pricing provenance, OpenRouter discovery importer, and
-        validation tests before any cost engine or dashboard UI is built.
-      </p>
-    </main>
+    <MeterlineWorkspace
+      catalog={catalog.models}
+      initialRunDate={initialRunDate}
+    />
   );
 }
