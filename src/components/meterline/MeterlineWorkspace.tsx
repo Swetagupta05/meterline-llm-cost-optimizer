@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { computeReport } from "@/lib/engine";
 import type { EngineReport } from "@/lib/engine/types";
@@ -22,6 +23,7 @@ import {
 } from "@/lib/workloads/validation";
 import { AssumptionsPanel } from "./AssumptionsPanel";
 import { LandingHero } from "./LandingHero";
+import { LeadCaptureForm } from "./LeadCaptureForm";
 import { ResultsDashboard } from "./ResultsDashboard";
 import { type FieldErrorMap, WorkloadEditor } from "./WorkloadEditor";
 
@@ -70,6 +72,13 @@ export function MeterlineWorkspace({
   const [maxLimitNotice, setMaxLimitNotice] = useState<string | null>(null);
   const [hasRestoredDraft, setHasRestoredDraft] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [isSavingSnapshot, setIsSavingSnapshot] = useState<boolean>(false);
+  const [snapshotError, setSnapshotError] = useState<string | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<{
+    reportId: string;
+    reportUrl: string;
+  } | null>(null);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
   const workspaceRef = useRef<HTMLDivElement | null>(null);
 
@@ -128,6 +137,8 @@ export function MeterlineWorkspace({
     setMaxLimitNotice(null);
     setConfirmedWorkloads(null);
     setReport(null);
+    setSavedSnapshot(null);
+    setSnapshotError(null);
     workspaceRef.current?.scrollIntoView?.({ behavior: "smooth" });
   };
 
@@ -139,11 +150,13 @@ export function MeterlineWorkspace({
       return;
     }
     setMaxLimitNotice(null);
+    setSavedSnapshot(null);
     setWorkloads((prev) => [...prev, createEmptyWorkload(defaultOfferingId)]);
   };
 
   const handleRemoveWorkload = (index: number) => {
     setMaxLimitNotice(null);
+    setSavedSnapshot(null);
     setWorkloads((prev) => prev.filter((_, idx) => idx !== index));
     setErrors({});
   };
@@ -153,6 +166,7 @@ export function MeterlineWorkspace({
     field: K,
     value: ManualWorkloadFormValues[K]
   ) => {
+    setSavedSnapshot(null);
     setWorkloads((prev) =>
       prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item))
     );
@@ -176,6 +190,8 @@ export function MeterlineWorkspace({
     setAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS);
     setConfirmedWorkloads(null);
     setReport(null);
+    setSavedSnapshot(null);
+    setSnapshotError(null);
     setErrors({});
     setMaxLimitNotice(null);
     setHasRestoredDraft(false);
@@ -214,6 +230,7 @@ export function MeterlineWorkspace({
   ) => {
     const next = { ...assumptions, [field]: value };
     setAssumptions(next);
+    setSavedSnapshot(null);
     if (confirmedWorkloads) {
       recomputeLive(confirmedWorkloads, next, runDate);
     }
@@ -221,6 +238,7 @@ export function MeterlineWorkspace({
 
   const handleResetAssumptions = () => {
     setAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS);
+    setSavedSnapshot(null);
     if (confirmedWorkloads) {
       recomputeLive(confirmedWorkloads, DEFAULT_EDITABLE_ASSUMPTIONS, runDate);
     }
@@ -257,16 +275,18 @@ export function MeterlineWorkspace({
     }
 
     setErrors({});
+    setSavedSnapshot(null);
+    setSnapshotError(null);
     setIsSubmitting(true);
 
     try {
-      const res = await fetch("/api/reports", {
+      const res = await fetch("/api/calculate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsed.data),
       });
 
-      if (res.status === 400 || res.status === 413) {
+      if (!res.ok) {
         const errJson = (await res.json()) as {
           error?: string;
           issues?: Array<{ path: string; message: string }>;
@@ -276,24 +296,23 @@ export function MeterlineWorkspace({
           serverErrs[issue.path || "form"] = issue.message;
         }
         if (Object.keys(serverErrs).length === 0) {
-          serverErrs["form"] = errJson.error ?? "Server validation failed.";
+          serverErrs["form"] =
+            errJson.error ?? `Calculation failed (HTTP ${res.status}).`;
         }
         setErrors(serverErrs);
         return;
       }
 
-      if (res.ok) {
-        const data = (await res.json()) as {
-          runDate: string;
-          report: SerializedEngineReport;
-        };
-        setRunDate(data.runDate);
-        setConfirmedWorkloads(parsed.data.workloads);
-        setReport(deserializeEngineReport(data.report));
-        return;
-      }
+      const data = (await res.json()) as {
+        runDate: string;
+        report: SerializedEngineReport;
+      };
+      setRunDate(data.runDate);
+      setConfirmedWorkloads(parsed.data.workloads);
+      setReport(deserializeEngineReport(data.report));
+      return;
     } catch {
-      // Fallback to pure local deterministic computeReport when no HTTP backend is reachable (e.g. unit DOM tests)
+      // Fallback to pure local deterministic computeReport when no HTTP backend is reachable (e.g. isolated jsdom test)
     } finally {
       setIsSubmitting(false);
     }
@@ -307,6 +326,63 @@ export function MeterlineWorkspace({
         runDate
       )
     );
+  };
+
+  const handleSaveSnapshot = async () => {
+    const activeWorkloads = confirmedWorkloads ?? workloads;
+    const parsed = requestSchema.safeParse({
+      workloads: activeWorkloads,
+      assumptions,
+    });
+    if (!parsed.success) {
+      setSnapshotError("Fix form validation errors before saving a snapshot.");
+      return;
+    }
+
+    setSnapshotError(null);
+    setIsSavingSnapshot(true);
+
+    try {
+      const res = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(parsed.data),
+      });
+      const data = (await res.json()) as {
+        reportId?: string;
+        reportUrl?: string;
+        error?: string;
+      };
+      if (!res.ok || !data.reportId || !data.reportUrl) {
+        setSnapshotError(
+          data.error ??
+            `Unable to save snapshot (HTTP ${res.status}). Public link was not created.`
+        );
+        return;
+      }
+      setSavedSnapshot({
+        reportId: data.reportId,
+        reportUrl: data.reportUrl,
+      });
+    } catch {
+      setSnapshotError(
+        "Database/rate-limiter request failed. No public report snapshot was created."
+      );
+    } finally {
+      setIsSavingSnapshot(false);
+    }
+  };
+
+  const handleCopySavedLink = async () => {
+    if (!savedSnapshot) return;
+    try {
+      const fullUrl = `${window.location.origin}${savedSnapshot.reportUrl}`;
+      await navigator.clipboard.writeText(fullUrl);
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 3000);
+    } catch {
+      setCopiedLink(false);
+    }
   };
 
   return (
@@ -356,7 +432,77 @@ export function MeterlineWorkspace({
         />
 
         {report ? (
-          <ResultsDashboard report={report} catalog={catalog} />
+          <>
+            <ResultsDashboard report={report} catalog={catalog} />
+
+            <section
+              aria-labelledby="share-snapshot-heading"
+              className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h3
+                    id="share-snapshot-heading"
+                    className="text-lg font-semibold text-white"
+                  >
+                    Save Immutable Public Snapshot &amp; Share Link
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-300">
+                    Generates an immutable UUID v4 link at{" "}
+                    <code>/report/[id]</code> with sanitized generic labels and
+                    stored assumptions.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveSnapshot}
+                  disabled={isSavingSnapshot}
+                  className="min-h-[44px] rounded-lg border border-emerald-500/60 bg-emerald-950/60 px-4 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-60"
+                >
+                  {isSavingSnapshot
+                    ? "Saving Snapshot..."
+                    : "Save Public Report Link"}
+                </button>
+              </div>
+
+              {snapshotError ? (
+                <div
+                  role="alert"
+                  className="mt-3 rounded-lg border border-rose-500/60 bg-rose-950/40 p-3 text-xs text-rose-200"
+                >
+                  {snapshotError}
+                </div>
+              ) : null}
+
+              {savedSnapshot ? (
+                <div className="mt-4 space-y-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3">
+                    <div className="text-xs text-emerald-100">
+                      Saved public link:{" "}
+                      <Link
+                        href={savedSnapshot.reportUrl}
+                        className="font-mono underline hover:text-white"
+                      >
+                        {savedSnapshot.reportUrl}
+                      </Link>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopySavedLink}
+                      className="min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-white hover:border-slate-500"
+                    >
+                      {copiedLink ? "Copied" : "Copy Public Link"}
+                    </button>
+                  </div>
+
+                  <LeadCaptureForm
+                    reportId={savedSnapshot.reportId}
+                    reportUrl={savedSnapshot.reportUrl}
+                  />
+                </div>
+              ) : null}
+            </section>
+          </>
         ) : null}
       </main>
 
