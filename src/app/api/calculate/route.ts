@@ -1,7 +1,10 @@
 import { NextResponse } from "next/server";
 import { computeReport } from "@/lib/engine";
 import { loadVerifiedCatalog } from "@/lib/pricing/load-verified-catalog";
-import { enforcePerIpRateLimit } from "@/lib/server/rate-limit";
+import {
+  checkCoarseInMemoryRateLimit,
+  enforcePerIpRateLimit,
+} from "@/lib/server/rate-limit";
 import { buildSanitizedWorkloadSnapshots } from "@/lib/server/reports-store";
 import { serializeEngineReport } from "@/lib/workloads/serialize";
 import {
@@ -14,6 +17,11 @@ const MAX_BODY_BYTES = 32 * 1024;
 const RATE_LIMIT_WINDOW_SECONDS = 60;
 const RATE_LIMIT_MAX_REQUESTS = 30;
 
+/**
+ * Optional stateless compute endpoint.
+ * Tries Postgres-backed per-IP limiter first and fails open to a coarse in-memory
+ * limiter when the database is unavailable, since calculation performs zero writes.
+ */
 export async function POST(request: Request) {
   try {
     let rateResult;
@@ -23,15 +31,12 @@ export async function POST(request: Request) {
         windowSeconds: RATE_LIMIT_WINDOW_SECONDS,
         maxRequests: RATE_LIMIT_MAX_REQUESTS,
       });
-    } catch (err) {
-      console.error("POST /api/calculate rate-limit unavailable:", err);
-      return NextResponse.json(
-        {
-          error:
-            "Rate limiter database service is unavailable. Please configure Supabase or try again shortly.",
-        },
-        { status: 503 }
-      );
+    } catch {
+      rateResult = checkCoarseInMemoryRateLimit(request, {
+        routeKey: "calculate_memory",
+        windowSeconds: RATE_LIMIT_WINDOW_SECONDS,
+        maxRequests: RATE_LIMIT_MAX_REQUESTS,
+      });
     }
 
     if (!rateResult.allowed) {
