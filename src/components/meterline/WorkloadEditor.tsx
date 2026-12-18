@@ -2,6 +2,7 @@
 
 import React from "react";
 import type { VerifiedCatalogEntry } from "@/lib/pricing/verified-schema";
+import type { ExtractedFieldSources, FieldSource } from "@/lib/intake/schema";
 import {
   MAX_WORKLOADS,
   QUALITY_REQUIREMENT_OPTIONS,
@@ -16,6 +17,7 @@ export type FieldErrorMap = Record<string, string>;
 interface WorkloadEditorProps {
   catalog: readonly VerifiedCatalogEntry[];
   workloads: readonly ManualWorkloadFormValues[];
+  draftSources?: ReadonlyArray<ExtractedFieldSources | undefined>;
   errors: FieldErrorMap;
   maxLimitNotice: string | null;
   isSubmitting: boolean;
@@ -43,9 +45,38 @@ function formatModelOptionLabel(model: VerifiedCatalogEntry): string {
   return `${model.creator} / ${model.modelId}${hostNote} — ${priceLabel} (${statusTag})`;
 }
 
+function formatFieldSourceLabel(source: FieldSource): string {
+  switch (source) {
+    case "explicit":
+      return "Explicit";
+    case "inferred":
+      return "Inferred";
+    case "unknown":
+      return "Unknown — fill manually";
+  }
+}
+
+function DraftFieldBadge({ source }: { source?: FieldSource }) {
+  if (!source) return null;
+  const toneClass =
+    source === "unknown"
+      ? "border-rose-500/60 bg-rose-950/60 text-rose-200"
+      : source === "inferred"
+        ? "border-amber-500/60 bg-amber-950/60 text-amber-200"
+        : "border-sky-500/60 bg-sky-950/60 text-sky-200";
+  return (
+    <span
+      className={`ml-2 inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium ${toneClass}`}
+    >
+      AI-drafted, please check ({formatFieldSourceLabel(source)})
+    </span>
+  );
+}
+
 export function WorkloadEditor({
   catalog,
   workloads,
+  draftSources,
   errors,
   maxLimitNotice,
   isSubmitting,
@@ -125,6 +156,7 @@ export function WorkloadEditor({
 
       <div className="space-y-5">
         {workloads.map((workload, index) => {
+          const sources = draftSources?.[index];
           const prefix = `workloads.${index}`;
           const errOffering = errors[`${prefix}.offeringId`];
           const errReq = errors[`${prefix}.requestsPerMonth`];
@@ -167,6 +199,7 @@ export function WorkloadEditor({
                     className="block text-sm font-medium text-slate-200"
                   >
                     Task Type
+                    <DraftFieldBadge source={sources?.taskType} />
                   </label>
                   <select
                     id={`w-${index}-taskType`}
@@ -194,6 +227,7 @@ export function WorkloadEditor({
                     className="block text-sm font-medium text-slate-200"
                   >
                     Current Model Offering
+                    <DraftFieldBadge source={sources?.offeringId} />
                   </label>
                   <select
                     id={`w-${index}-offeringId`}
@@ -207,6 +241,11 @@ export function WorkloadEditor({
                     }
                     className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
                   >
+                    {workload.offeringId === "" ? (
+                      <option value="" disabled>
+                        Unknown model — pick manually from verified catalog...
+                      </option>
+                    ) : null}
                     {catalog.map((m) => (
                       <option key={m.id} value={m.id}>
                         {formatModelOptionLabel(m)}
@@ -229,6 +268,7 @@ export function WorkloadEditor({
                     className="block text-sm font-medium text-slate-200"
                   >
                     Quality Requirement
+                    <DraftFieldBadge source={sources?.qualityRequirement} />
                   </label>
                   <select
                     id={`w-${index}-quality`}
@@ -259,6 +299,7 @@ export function WorkloadEditor({
                     <span className="font-normal text-slate-400">
                       (calls/month)
                     </span>
+                    <DraftFieldBadge source={sources?.requestsPerMonth} />
                   </label>
                   <input
                     id={`w-${index}-requests`}
@@ -303,6 +344,7 @@ export function WorkloadEditor({
                     <span className="font-normal text-slate-400">
                       (tokens/call)
                     </span>
+                    <DraftFieldBadge source={sources?.avgInputTokens} />
                   </label>
                   <input
                     id={`w-${index}-avgInputTokens`}
@@ -347,6 +389,7 @@ export function WorkloadEditor({
                     <span className="font-normal text-slate-400">
                       (tokens/call)
                     </span>
+                    <DraftFieldBadge source={sources?.avgOutputTokens} />
                   </label>
                   <input
                     id={`w-${index}-avgOutputTokens`}
@@ -389,6 +432,7 @@ export function WorkloadEditor({
                   >
                     Repeated Prefix Share{" "}
                     <span className="font-normal text-slate-400">(%)</span>
+                    <DraftFieldBadge source={sources?.repeatedPrefixPct} />
                   </label>
                   <div className="mt-1.5 flex items-center gap-3">
                     <input
@@ -454,6 +498,7 @@ export function WorkloadEditor({
                   >
                     Batch-Eligible Share{" "}
                     <span className="font-normal text-slate-400">(%)</span>
+                    <DraftFieldBadge source={sources?.batchEligiblePct} />
                   </label>
                   <div className="mt-1.5 flex items-center gap-3">
                     <input
@@ -531,7 +576,10 @@ export function WorkloadEditor({
                       }
                       className="h-4 w-4 accent-emerald-400"
                     />
-                    Requires tool calling
+                    <span>
+                      Requires tool calling
+                      <DraftFieldBadge source={sources?.requiresToolCalling} />
+                    </span>
                   </label>
 
                   <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-200">
@@ -547,7 +595,10 @@ export function WorkloadEditor({
                       }
                       className="h-4 w-4 accent-emerald-400"
                     />
-                    Requires strict JSON output
+                    <span>
+                      Requires strict JSON output
+                      <DraftFieldBadge source={sources?.requiresStrictJson} />
+                    </span>
                   </label>
 
                   <div>

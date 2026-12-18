@@ -6,6 +6,11 @@ import { computeReport } from "@/lib/engine";
 import type { EngineReport } from "@/lib/engine/types";
 import type { VerifiedCatalogEntry } from "@/lib/pricing/verified-schema";
 import {
+  toEditableDraftsFromIntake,
+  type ExtractedFieldSources,
+  type ExtractedWorkload,
+} from "@/lib/intake/schema";
+import {
   buildEngineAssumptions,
   buildSampleStack,
   createCalculateReportSchema,
@@ -19,6 +24,7 @@ import {
   type ManualWorkloadFormValues,
 } from "@/lib/workloads/validation";
 import { AssumptionsPanel } from "./AssumptionsPanel";
+import { IntakeExtractor } from "./IntakeExtractor";
 import { LandingHero } from "./LandingHero";
 import { LeadCaptureForm } from "./LeadCaptureForm";
 import { ResultsDashboard } from "./ResultsDashboard";
@@ -57,6 +63,9 @@ export function MeterlineWorkspace({
   const [workloads, setWorkloads] = useState<ManualWorkloadFormValues[]>(() => [
     createEmptyWorkload(defaultOfferingId),
   ]);
+  const [draftSourcesList, setDraftSourcesList] = useState<
+    Array<ExtractedFieldSources | undefined>
+  >([]);
   const [assumptions, setAssumptions] = useState<EditableAssumptions>(
     DEFAULT_EDITABLE_ASSUMPTIONS
   );
@@ -130,6 +139,7 @@ export function MeterlineWorkspace({
   const handleLoadSample = () => {
     const sample = buildSampleStack(catalog);
     setWorkloads(sample);
+    setDraftSourcesList([]);
     setErrors({});
     setMaxLimitNotice(null);
     setConfirmedWorkloads(null);
@@ -137,6 +147,24 @@ export function MeterlineWorkspace({
     setSavedSnapshot(null);
     setSnapshotError(null);
     workspaceRef.current?.scrollIntoView?.({ behavior: "smooth" });
+  };
+
+  const handleIntakeExtracted = (extracted: ExtractedWorkload[]) => {
+    const { drafts, sources } = toEditableDraftsFromIntake(extracted);
+    setWorkloads(drafts);
+    setDraftSourcesList(sources);
+    setErrors({});
+    setMaxLimitNotice(null);
+    setConfirmedWorkloads(null);
+    setReport(null);
+    setSavedSnapshot(null);
+    setSnapshotError(null);
+  };
+
+  const handleSkipManual = () => {
+    const firstField = document.getElementById("w-0-taskType");
+    firstField?.scrollIntoView?.({ behavior: "smooth" });
+    firstField?.focus();
   };
 
   const handleAddWorkload = () => {
@@ -149,12 +177,14 @@ export function MeterlineWorkspace({
     setMaxLimitNotice(null);
     setSavedSnapshot(null);
     setWorkloads((prev) => [...prev, createEmptyWorkload(defaultOfferingId)]);
+    setDraftSourcesList((prev) => [...prev, undefined]);
   };
 
   const handleRemoveWorkload = (index: number) => {
     setMaxLimitNotice(null);
     setSavedSnapshot(null);
     setWorkloads((prev) => prev.filter((_, idx) => idx !== index));
+    setDraftSourcesList((prev) => prev.filter((_, idx) => idx !== index));
     setErrors({});
   };
 
@@ -166,6 +196,17 @@ export function MeterlineWorkspace({
     setSavedSnapshot(null);
     setWorkloads((prev) =>
       prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item))
+    );
+    setDraftSourcesList((prev) =>
+      prev.map((sources, idx) => {
+        if (idx !== index || !sources) return sources;
+        if (!(field in sources)) return sources;
+        const nextSources: Partial<ExtractedFieldSources> = { ...sources };
+        delete nextSources[field as keyof ExtractedFieldSources];
+        return Object.keys(nextSources).length > 0
+          ? (nextSources as ExtractedFieldSources)
+          : undefined;
+      })
     );
     const key = `workloads.${index}.${String(field)}`;
     if (errors[key]) {
@@ -184,6 +225,7 @@ export function MeterlineWorkspace({
       // Ignore
     }
     setWorkloads([createEmptyWorkload(defaultOfferingId)]);
+    setDraftSourcesList([]);
     setAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS);
     setConfirmedWorkloads(null);
     setReport(null);
@@ -396,9 +438,15 @@ export function MeterlineWorkspace({
         ref={workspaceRef}
         className="mx-auto max-w-5xl space-y-10 px-4 py-10 sm:px-6"
       >
+        <IntakeExtractor
+          onExtracted={handleIntakeExtracted}
+          onSkipManual={handleSkipManual}
+        />
+
         <WorkloadEditor
           catalog={catalog}
           workloads={workloads}
+          draftSources={draftSourcesList}
           errors={errors}
           maxLimitNotice={maxLimitNotice}
           isSubmitting={false}
