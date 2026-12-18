@@ -5,6 +5,7 @@ export interface RateLimitResult {
   currentCount: number;
   resetAt: string;
   retryAfterSeconds: number;
+  usedFallbackBucket?: boolean;
 }
 
 export type RateLimitCheckFn = (params: {
@@ -20,35 +21,50 @@ export function setRateLimiterForTests(fn: RateLimitCheckFn | null): void {
   customRateLimiterForTests = fn;
 }
 
-export function extractClientIp(headers: Headers): string {
-  const forwarded = headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+/**
+ * Derives client IP ONLY from Vercel's trusted edge-injected header (`x-vercel-forwarded-for`).
+ * Never trusts client-spoofable headers such as `x-forwarded-for` or `x-real-ip`.
+ */
+export function extractTrustedClientIp(headers: Headers): {
+  ip: string | null;
+  isFallbackBucket: boolean;
+} {
+  const vercelForwarded = headers.get("x-vercel-forwarded-for");
+  if (vercelForwarded) {
+    const first = vercelForwarded.split(",")[0]?.trim();
+    if (first && first.length <= 64) {
+      return { ip: first, isFallbackBucket: false };
+    }
   }
-  const realIp = headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
-  return "127.0.0.1";
+  return { ip: null, isFallbackBucket: true };
 }
 
-export function hashClientIp(ip: string, salt: string): string {
-  return createHash("sha256").update(`${salt}:${ip}`).digest("hex");
+export function hashRateLimitKey(rawKey: string, salt: string): string {
+  return createHash("sha256").update(`${salt}:${rawKey}`).digest("hex");
+}
+
+function requireIpHashSalt(): string {
+  const salt = process.env.IP_HASH_SALT?.trim();
+  if (!salt) {
+    throw new Error(
+      "Missing server environment variable: IP_HASH_SALT is required for rate limiting."
+    );
+  }
+  return salt;
 }
 
 function getSupabaseServerConfig(): {
   url: string;
   serviceKey: string;
-  ipSalt: string;
 } {
   const url = process.env.SUPABASE_URL?.trim();
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  const ipSalt = process.env.IP_HASH_SALT?.trim();
-  if (!url || !serviceKey || !ipSalt) {
+  if (!url || !serviceKey) {
     throw new Error(
-      "Server rate limiter unavailable: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, or IP_HASH_SALT is missing."
+      "Server rate limiter unavailable: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing."
     );
   }
-  return { url: url.replace(/\/+$/, ""), serviceKey, ipSalt };
+  return { url: url.replace(/\/+$/, ""), serviceKey };
 }
 
 async function postgresRpcRateLimit(params: {
@@ -107,8 +123,39 @@ async function postgresRpcRateLimit(params: {
 }
 
 /**
- * Enforces the serverless-safe Postgres-backed per-IP rate limit.
- * Fails closed (throws RateLimitUnavailableError) whenever the limiter/DB is unavailable.
+ * Enforces the serverless-safe Postgres-backed rate limit keyed by an arbitrary
+ * hashed identifier (email hash, report ID hash, daily cap key). Fails closed.
+ */
+export async function enforceKeyedRateLimit(params: {
+  key: string;
+  routeKey: string;
+  windowSeconds: number;
+  maxRequests: number;
+}): Promise<RateLimitResult> {
+  const salt = requireIpHashSalt();
+  const hashedKey = hashRateLimitKey(params.key, salt);
+
+  if (customRateLimiterForTests) {
+    return customRateLimiterForTests({
+      ipHash: hashedKey,
+      routeKey: params.routeKey,
+      windowSeconds: params.windowSeconds,
+      maxRequests: params.maxRequests,
+    });
+  }
+
+  return postgresRpcRateLimit({
+    ipHash: hashedKey,
+    routeKey: params.routeKey,
+    windowSeconds: params.windowSeconds,
+    maxRequests: params.maxRequests,
+  });
+}
+
+/**
+ * Enforces Postgres-backed per-IP rate limit using strictly `x-vercel-forwarded-for`.
+ * When no trusted IP header is present, routes traffic into a shared fallback bucket
+ * with a stricter ceiling. Fails closed if `IP_HASH_SALT` or Postgres RPC is missing.
  */
 export async function enforcePerIpRateLimit(
   request: Request,
@@ -116,25 +163,83 @@ export async function enforcePerIpRateLimit(
     routeKey: string;
     windowSeconds: number;
     maxRequests: number;
+    fallbackMaxRequests?: number;
   }
 ): Promise<RateLimitResult> {
-  const ip = extractClientIp(request.headers);
-  const ipSalt = process.env.IP_HASH_SALT?.trim() || "test-ip-salt";
+  const salt = requireIpHashSalt();
+  const { ip, isFallbackBucket } = extractTrustedClientIp(request.headers);
+  const effectiveMax = isFallbackBucket
+    ? (options.fallbackMaxRequests ??
+      Math.max(1, Math.floor(options.maxRequests / 4)))
+    : options.maxRequests;
 
-  if (customRateLimiterForTests) {
-    return customRateLimiterForTests({
-      ipHash: hashClientIp(ip, ipSalt),
-      routeKey: options.routeKey,
-      windowSeconds: options.windowSeconds,
-      maxRequests: options.maxRequests,
-    });
+  const rawKey = isFallbackBucket
+    ? "shared_fallback_bucket"
+    : `ip:${ip}`;
+  const ipHash = hashRateLimitKey(rawKey, salt);
+
+  const res = customRateLimiterForTests
+    ? await customRateLimiterForTests({
+        ipHash,
+        routeKey: options.routeKey,
+        windowSeconds: options.windowSeconds,
+        maxRequests: effectiveMax,
+      })
+    : await postgresRpcRateLimit({
+        ipHash,
+        routeKey: options.routeKey,
+        windowSeconds: options.windowSeconds,
+        maxRequests: effectiveMax,
+      });
+
+  return {
+    ...res,
+    usedFallbackBucket: isFallbackBucket,
+  };
+}
+
+// Coarse in-memory fallback limiter used ONLY by the optional stateless /api/calculate route.
+const inMemoryBuckets = new Map<string, { count: number; expiresAt: number }>();
+
+export function resetInMemoryRateLimiterForTests(): void {
+  inMemoryBuckets.clear();
+}
+
+export function checkCoarseInMemoryRateLimit(
+  request: Request,
+  options: {
+    routeKey: string;
+    windowSeconds: number;
+    maxRequests: number;
+  }
+): RateLimitResult {
+  const { ip, isFallbackBucket } = extractTrustedClientIp(request.headers);
+  const bucketKey = `${options.routeKey}:${isFallbackBucket ? "shared" : ip}`;
+  const now = Date.now();
+  const windowMs = options.windowSeconds * 1000;
+  const existing = inMemoryBuckets.get(bucketKey);
+
+  if (!existing || existing.expiresAt <= now) {
+    const expiresAt = now + windowMs;
+    inMemoryBuckets.set(bucketKey, { count: 1, expiresAt });
+    return {
+      allowed: true,
+      currentCount: 1,
+      resetAt: new Date(expiresAt).toISOString(),
+      retryAfterSeconds: options.windowSeconds,
+      usedFallbackBucket: isFallbackBucket,
+    };
   }
 
-  const cfg = getSupabaseServerConfig();
-  return postgresRpcRateLimit({
-    ipHash: hashClientIp(ip, cfg.ipSalt),
-    routeKey: options.routeKey,
-    windowSeconds: options.windowSeconds,
-    maxRequests: options.maxRequests,
-  });
+  existing.count += 1;
+  const limit = isFallbackBucket
+    ? Math.max(2, Math.floor(options.maxRequests / 2))
+    : options.maxRequests;
+  return {
+    allowed: existing.count <= limit,
+    currentCount: existing.count,
+    resetAt: new Date(existing.expiresAt).toISOString(),
+    retryAfterSeconds: Math.max(1, Math.ceil((existing.expiresAt - now) / 1000)),
+    usedFallbackBucket: isFallbackBucket,
+  };
 }
