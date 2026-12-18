@@ -71,9 +71,9 @@
   - `offeringId`: verified catalog offering ID (enum/allowlist from `verified-catalog.json`).
   - `taskType`: `chat | classification_extraction | summarisation | code_generation | rag_qa | agentic_multi_step`.
   - `qualityRequirement`: `must_stay_frontier | good_enough | cheapest_that_works`.
-  - `requestsPerMonth`: integer `0 .. 100_000_000`.
-  - `avgInputTokens`: integer `0 .. 2_000_000`.
-  - `avgOutputTokens`: integer `0 .. 200_000`.
+  - `requestsPerMonth`: integer `1 .. 100_000_000` (zero blocked cleanly in UI/API; engine `0`-volume behavior remains unit-tested separately).
+  - `avgInputTokens`: integer `1 .. 2_000_000` (zero blocked cleanly in UI/API).
+  - `avgOutputTokens`: integer `1 .. 200_000` (zero blocked cleanly in UI/API).
   - `repeatedPrefixPct`: number `0 .. 100` (slider + numeric input).
   - `batchEligiblePct`: number `0 .. 100` (slider + numeric input).
   - *Optional collapsed*: `requiresToolCalling` (boolean), `requiresStrictJson` (boolean), `existingCacheHitPct` (`0..100`), `existingBatchPct` (`0..100`).

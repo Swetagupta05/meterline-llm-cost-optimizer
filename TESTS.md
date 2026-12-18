@@ -1,37 +1,43 @@
 # Automated Tests & Engine Verification Plan (`TESTS.md`)
 
 **Test runner:** `npm test` (`vitest run`)  
-**Minimum assignment requirement:** ≥ 8 automated tests (≥ 5 cost engine including non-double-counting; ≥ 2 LLM intake validation).  
-**Current implemented tests:** 22 Stage 01 catalogue/foundation tests + 6 verified-pricing tests + 9 engine/reference/randomized tests + 1 `check-todos` test + 12 UI/API/snapshot/lead tests = **50 passing** (`0` skipped).
+**Minimum assignment requirement:** >= 8 automated tests (>= 5 cost engine including non-double-counting; >= 2 LLM intake validation).  
+**Current implemented tests:** **54 passing** (`0` skipped).
 
 ---
 
-## Implemented Test Suites (Currently Passing)
+## Real Engine & Feature Suites
 
-| File | Scope | Count | Type | How to Run |
+| File | Scope | Count | Category | How to Run |
 |---|---|---|---|---|
 | `tests/foundation.test.ts` | Strict TypeScript Vitest smoke check | 1 | Smoke check | `npx vitest run tests/foundation.test.ts` |
-| `tests/catalog/pricing.test.ts` | Decimal-safe normalization, exponent bounds, underflow protection, `unknown` vs `0`, request/image/web-search separation, `-1` sentinels | 8 | Stage 01 unit | `npx vitest run tests/catalog/pricing.test.ts` |
-| `tests/catalog/normalize.test.ts` | Creator vs. host separation, empty `canonical_slug` fallback, tri-state `unknown` caps, tag/tier/quantization, Zod rejection | 4 | Stage 01 unit | `npx vitest run tests/catalog/normalize.test.ts` |
-| `tests/catalog/importer.test.ts` | Duplicate detection, price swings, idempotency, offline fallback, API outage/429 handling (mocked `fetch`) | 5 | Stage 01 unit | `npx vitest run tests/catalog/importer.test.ts` |
-| `tests/catalog/import-cli.test.ts` | Outage CLI snapshot preservation (`live` & `verified`), missing/empty/corrupt file handling | 4 | Stage 01 CLI | `npx vitest run tests/catalog/import-cli.test.ts` |
-| `tests/pricing/verified-catalog.test.ts` | Validates `data/pricing/verified-catalog.json` (`v2.0` tri-state), fails on duplicate JSON keys / duplicate IDs, rejects missing `sourceUrl`/`checkedAt`, verifies `shortContextMaxInputTokens`, Gemini `cacheWrite` (`1.0x`), `validUntilAppliesTo`, and `cacheStorageUsdPer1mPerHour` | 6 | Pricing data | `npx vitest run tests/pricing/verified-catalog.test.ts` |
-| `tests/scripts/check-todos.test.ts` | Tests `scripts/check-todos.mjs` directory/doc filtering and marker decrement (`2 -> 1 -> 0`) | 1 | Tooling CLI | `npx vitest run tests/scripts/check-todos.test.ts` |
-| `tests/engine/invariants.test.ts` | Runs real `computeReport()` (`src/lib/engine/`) across all 15 fixtures, requirement-based gating codes, long-context cap, runtime `validUntilAppliesTo` expiry, low-traffic cache rule, explicit `EngineAssumptions` parameter changes, and 50 seeded randomized invariant checks (plus 3 reference sanity checks) | 9 | Stage 02 engine + fuzz + Ref sanity | `npx vitest run tests/engine/invariants.test.ts` |
-| `tests/workloads/validation.test.ts` | Client/server Zod parity (0 requests/tokens, >5 workloads), fail-closed 503 & mocked 429 rate limits on `/api/calculate` & `/api/reports`, UUID snapshot saving & allowlist projection, `/api/leads` email-failure handling (502) & deduplication | 5 | API, snapshots & security | `npx vitest run tests/workloads/validation.test.ts` |
-| `tests/ui/onboarding-and-results.test.tsx` | UI zero-request/token validation + max-5 cap, `AssumptionsPanel` badges/read-only fixed assumption/`pricingMayHaveChanged`, exclusion reason rendering, and E2E live recompute vs `computeReport` | 4 | React jsdom UI + E2E | `npx vitest run tests/ui/onboarding-and-results.test.tsx` |
-| `tests/reports/snapshot-and-leads.test.tsx` | `/report/[id]` 404 on invalid/unknown UUID, snapshot immutability when defaults change + PII allowlist enforcement, and `LeadCaptureForm` honest failure state when email fails | 3 | Public report & Lead UI | `npx vitest run tests/reports/snapshot-and-leads.test.tsx` |
+| `tests/catalog/pricing.test.ts` | Decimal-safe normalization, exponent bounds, underflow protection, `unknown` vs `0`, request/image/web-search separation, `-1` sentinels | 8 | Catalogue unit | `npx vitest run tests/catalog/pricing.test.ts` |
+| `tests/catalog/normalize.test.ts` | Creator vs. host separation, empty `canonical_slug` fallback, tri-state `unknown` caps, tag/tier/quantization, Zod rejection | 4 | Catalogue unit | `npx vitest run tests/catalog/normalize.test.ts` |
+| `tests/catalog/importer.test.ts` | Duplicate detection, price swings, idempotency, offline fallback, API outage/429 handling (mocked `fetch`) | 5 | Catalogue unit | `npx vitest run tests/catalog/importer.test.ts` |
+| `tests/catalog/import-cli.test.ts` | Outage CLI snapshot preservation (`live` & `verified`), missing/empty/corrupt file handling | 4 | Catalogue CLI | `npx vitest run tests/catalog/import-cli.test.ts` |
+| `tests/pricing/verified-catalog.test.ts` | Validates `data/pricing/verified-catalog.json` (`v2.0` tri-state), fails on duplicate JSON keys/IDs, rejects missing `sourceUrl`/`checkedAt`, verifies Gemini `cacheWrite` (`1.0x`), `validUntilAppliesTo`, `shortContextMaxInputTokens`, and `cacheStorageUsdPer1mPerHour` | 6 | Verified pricing | `npx vitest run tests/pricing/verified-catalog.test.ts` |
+| `tests/scripts/check-todos.test.ts` | Tests `scripts/check-todos.mjs` directory/doc filtering and marker decrement | 1 | Tooling CLI | `npx vitest run tests/scripts/check-todos.test.ts` |
+| `tests/engine/invariants.test.ts` *(Real Engine)* | Executes `computeReport()` across all 16 fixture scenarios, requirement-based gating codes, `long_context_pricing_unverified`, `validUntilAppliesTo` expiry, low-traffic cache rule, parameter sensitivity, 3 existing-cache/batch boundary scenarios (above/equal/below), and **100 single-workload (2 seeds × 50) + 25 multi-workload differential fuzz checks** vs. `scripts/reference-calc.ts` | 7 | **Real Engine** | `npx vitest run tests/engine/invariants.test.ts` |
+| `tests/workloads/validation.test.ts` | Client/server Zod parity (0 requests/tokens, >5 workloads), trusted `x-vercel-forwarded-for` + shared fallback bucket + missing `IP_HASH_SALT`, `/api/calculate` fail-open vs. `/api/reports` fail-closed, allowlist projection, `/api/leads` email/report/daily limits & failed-email retry, `/api/health` booleans-only | 8 | Security, API & snapshots | `npx vitest run tests/workloads/validation.test.ts` |
+| `tests/ui/onboarding-and-results.test.tsx` | UI zero-request/token validation + max-5 cap, live client Zod validation on `AssumptionsPanel`, `pricingMayHaveChanged`, exclusion reason rendering, local-only E2E compute (network down), and required public-share acknowledgment checkbox | 4 | React jsdom UI + E2E | `npx vitest run tests/ui/onboarding-and-results.test.tsx` |
+| `tests/reports/snapshot-and-leads.test.tsx` | `/report/[id]` `404` on invalid/unknown UUID, snapshot immutability when defaults change + PII allowlist enforcement, and `LeadCaptureForm` honest failure state when email fails | 3 | Public report & Lead UI | `npx vitest run tests/reports/snapshot-and-leads.test.tsx` |
 
-### Pending Tests (Planned for Day 5)
-- `TODO(user)`: Add `tests/intake/intake.test.ts` covering valid multi-workload JSON, malformed JSON fallback, unknown model ID remapping, and `$5/day` budget cap concurrency (Day 5).
+## Reference Calculator Sanity Checks (Non-Engine Fixtures)
+
+| File | Scope | Count | Category | How to Run |
+|---|---|---|---|---|
+| `tests/engine/invariants.test.ts` *(Reference Sanity)* | Validates `tests/engine/fixtures.json` count (>=15 + `EngineAssumptions`), BigInt rational self-consistency (`sum(levers) === current - optimized`), and deterministic regeneration of `scripts/reference-calc.ts` | 3 | **Reference Sanity Check** | `npx vitest run tests/engine/invariants.test.ts` |
+
+### Pending Tests
+- `TODO(user)`: Add `tests/intake/intake.test.ts` covering `/api/intake` schema validation, prompt-injection safety, unknown model remapping, timeout/5xx fallback, and `$5/day` atomic budget exhaustion.
 
 ---
 
-## Independent Reference Engine Fixtures (15 Scenarios)
+## Independent Reference Engine Fixtures (16 Scenarios)
 
-Expected values in `tests/engine/fixtures.json` were computed by `scripts/reference-calc.ts` using exact `BigInt` rational arithmetic (`Rational { num, den }`, rounded half-up to micro-dollars at each lever stage and to cents at display).
+Expected values in `tests/engine/fixtures.json` were computed by `scripts/reference-calc.ts` using exact `BigInt` rational arithmetic (`Rational { num, den }`, rounded half-up to micro-dollars at each stage boundary and to cents at display).
 
-**Manual Verification Required:** Please independently re-check by hand the **3 marked scenarios** below (`03_existing_cache_discount`, `07_multiple_workloads_summed`, and `08_routing_split_partitions_correctly`).
+**Manual Verification Required:** Independently re-check by hand `03_existing_cache_discount`, `07_multiple_workloads_summed`, `08_routing_split_partitions_correctly`, and `16_cache_expansion_with_existing_batch` (`TODO(user): verify by hand`).
 
 | ID | Manual Check? | Inputs Summary | Formula Steps | Expected Monthly Current -> Optimized | Expected Savings (Monthly / Annual) | Lever Breakdown (Micro-USD) | Why Tested |
 |---|---|---|---|---|---|---|---|
@@ -50,3 +56,4 @@ Expected values in `tests/engine/fixtures.json` were computed by `scripts/refere
 | `13_very_large_workload` | No | 50M req, 4k/1k, Opus 5.5 -> `gpt-6-luna`, 20% Meterline | `200B in / 50B out`: `$1.8M` -> `$45k` -> 20% off `$36k` | `$1800000.00 -> $36000.00` | `$1764000.00/mo ($21168000.00/yr)` | `downgrade=1755000000000`, `meterline20Pct=9000000000` | `BigInt` handles huge volumes without overflow |
 | `14_rounding_edge_case` | No | 333 req, 777/111, Opus 5.5, 33% prefix, 25% batch, `good_enough`, 20% Meterline | Low-traffic cache (`333 < 1,000`) -> `caching=0`; remaining routing, downgrade, batch, 20% rational fractions rounded half-up per stage to integer micro-USD | `$1.77 -> $0.39` | `$1.39/mo ($16.67/yr)` | `routing=691947`, `downgrade=532268`, `caching=0`, `batch=68751`, `meterline20Pct=96251` | Exact micro-USD telescoping invariant under odd ratios + low-traffic cache |
 | `15_low_traffic_cache_threshold` | No | 500 req (`< 1,000`), 2,000/500 tokens, Opus 5.5, 50% prefix (`1,000 < 1,024`), `must_stay_frontier`, Meterline off | `500*(2k*$4 + 500*$20)/1M = $9.00`; caching yields `$0.00` because requests (`500 < 1,000`) & prefix (`1,000 < 1,024`) are below conservative low-traffic assumption | `$9.00 -> $9.00` | `$0.00/mo ($0.00/yr)` | All `0` | Prevents overstating cache ROI on low-volume or short-prefix workloads |
+| `16_cache_expansion_with_existing_batch` | **TODO(user): verify by hand** | 576,700 req, 23,383 in (`13,484.9761M`) / 597 out (`344.2899M`), Opus 5.5, 21% prefix (`63%` read / `12%` write), `30%` batch, **`6%` existing cache**, **`15%` existing batch**, `must_stay_frontier`, Meterline off | List = `$60,825.7024`. Baseline (`6%` cache * $0.20 + `94%` * $4 = `$3.772`/1M in, `85%` std + `15% * 0.5` batch = `0.925`) = **`$53,419.793261`** (`$53,419.79`). Cache step (`13.23% > 6%`, `2.52%` write, `15%` batch retained): std in = `0.8425*4 + 0.1323*0.2 + 0.0252*5 = $3.52246`/1M -> `0.925 * (13,484.9761*3.52246 + 344.2899*20)` = **`$50,307.130395`** (`$50,307.13`, caching = `$3,112.662866`). Batch step (`30%` batch = `0.85` multiplier on remaining): `0.85 * (13,484.9761*3.52246 + 344.2899*20)` = **`$46,228.173876`** (`$46,228.17`, batch = `$4,078.956519`). | `$53419.79 -> $46228.17` | `$7191.62/mo ($86299.43/yr)` | `caching=3112662866`, `batch=4078956519` | Proves steady-state cache expansion (`13.23% > 6%`) while retaining `existingBatchPct` (`15%`) across caching and batch expansion (`30%`) |

@@ -5,28 +5,43 @@
 ```mermaid
 flowchart LR
   User["Visitor Browser (Next.js App Router + Tailwind CSS)"]
-  IntakeAPI["Next.js Server Route: /api/intake (Zod + IP Rate Limit + $5/day Atomic Budget)"]
-  OpenRouter["OpenRouter API (Intake LLM & Public /api/v1/models Catalogue)"]
-  Engine["Pure TypeScript Cost Engine (Deterministic, No DB/LLM)"]
-  Catalog["Versioned Model Catalogue (Verified Catalog JSON + hashes)"]
-  CalculateAPI["POST /api/calculate (Compute Only + Rate Limit)"]
-  ReportsAPI["POST /api/reports & GET /report/[id] (UUID Snapshot + Allowlist)"]
-  LeadsAPI["POST /api/leads (Zod + Rate Limit + Resend)"]
-  Supabase["Supabase Postgres (Snapshots, Leads, Rate Limits, Budget Ledger)"]
+  IntakeAPI["POST /api/intake (Zod + IP Limit + $5/day Atomic Budget)"]
+  CalculateAPI["POST /api/calculate (Optional Stateless Compute + Coarse Fallback Limit)"]
+  ReportsAPI["POST /api/reports & GET /report/[id] (Snapshot Save + Allowlist Read)"]
+  LeadsAPI["POST /api/leads (Zod + IP/Email/Report Limits + Daily Cap)"]
+  OpenRouter["OpenRouter API"]
+  Engine["Pure TypeScript Engine (computeReport, No DB or LLM)"]
+  Catalog["Verified Catalog (Static JSON Import)"]
+  Supabase["Supabase Postgres (RLS Enabled)"]
+  ReportsTable["reports Table"]
+  LeadsTable["leads Table"]
+  RateLimitsTable["rate_limits + check_and_increment_rate_limit"]
+  BudgetLedgerTable["budget_ledger + reserve_daily_llm_budget"]
   Resend["Resend Transactional Email"]
 
-  User -->|Plain-English Description| IntakeAPI
-  IntakeAPI -->|Server-only Key| OpenRouter
-  IntakeAPI -->|Validated Draft Workloads| User
-  User -->|Confirmed Workloads| CalculateAPI
+  User -->|Local Calc| Engine
+  User -->|Plain-English Intake| IntakeAPI
+  User -->|Optional Compute| CalculateAPI
   User -->|Save Snapshot| ReportsAPI
   User -->|Email Report Link| LeadsAPI
+
+  Catalog --> Engine
   CalculateAPI --> Engine
   ReportsAPI --> Engine
-  Catalog --> Engine
-  ReportsAPI -->|Service Role Key| Supabase
-  LeadsAPI -->|Service Role Key| Supabase
-  LeadsAPI --> Resend
+
+  IntakeAPI -->|Server Key| OpenRouter
+  IntakeAPI --> RateLimitsTable
+  IntakeAPI --> BudgetLedgerTable
+  ReportsAPI --> ReportsTable
+  ReportsAPI --> RateLimitsTable
+  LeadsAPI --> LeadsTable
+  LeadsAPI --> RateLimitsTable
+  LeadsAPI -->|Report URL Only| Resend
+
+  Supabase --> ReportsTable
+  Supabase --> LeadsTable
+  Supabase --> RateLimitsTable
+  Supabase --> BudgetLedgerTable
 ```
 
 ## Layers & Responsibilities
@@ -38,8 +53,8 @@ flowchart LR
 
 ### 2. Server-Side Architecture
 - Next.js Route Handlers isolate all privileged credentials (`OPENROUTER_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `IP_HASH_SALT`).
-- **`POST /api/calculate`**: Stateless computation endpoint protected by Postgres per-IP rate limiting (`check_and_increment_rate_limit`, fail closed on DB unavailability), 32 KB body cap, shared Zod validation (`requestsPerMonth >= 1`, `avgInputTokens >= 1`, `avgOutputTokens >= 1`, max 5 workloads), and `computeReport`.
-- **`POST /api/reports`**: Validates & computes via `computeReport`, builds an immutable UUID v4 snapshot recording sanitized workloads (generic labels only), `EngineAssumptions`, `runDate`, `engineVersion`, `catalogVersion`/hash, `checkedAt` dates, and serialized results, and writes to Postgres `public.reports` using `SUPABASE_SERVICE_ROLE_KEY` (failing closed if DB/rate-limiter is unavailable).
+- **`POST /api/calculate`**: Optional stateless compute endpoint protected first by Postgres per-IP limiting, failing open to a coarse in-memory limiter if the DB is unavailable. Runs shared Zod validation and `computeReport`.
+- **`POST /api/reports`**: Fail-closed Postgres rate limiting + snapshot save route. Validates inputs via Zod, recomputes strictly server-side via `computeReport` (never trusting client totals), builds an immutable UUID v4 snapshot (`sanitized_workloads`, `EngineAssumptions`, `runDate`, `engineVersion`, `catalogVersion`/hash, `checkedAt` dates, and serialized results), and writes to `public.reports` using `SUPABASE_SERVICE_ROLE_KEY`.
 - **`GET /report/[id]`**: Server Component validating UUID v4 format (`404` otherwise), querying allowlisted snapshot columns, passing data through `projectPublicReport` (never calling `computeReport` again so snapshots remain immutable if defaults change), emitting `noindex` + static Open Graph/Twitter meta tags.
 - **`POST /api/leads`**: Validates `LeadCaptureSchema` (requiring `consentTransactional: true`), rate-limits (`5 req / 600s` fail-closed), persists to `public.leads`, deduplicates `(report_id, email)`, and calls Resend with only the report link (never raw workload data). If email delivery fails, the lead row is retained (`email_status = 'failed'`) and HTTP `502` surfaces an honest error without claiming success.
 

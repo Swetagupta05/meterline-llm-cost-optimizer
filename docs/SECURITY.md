@@ -19,12 +19,12 @@ Every table in migrations `0001`, `0002`, and `0003` enables RLS (`ALTER TABLE .
 
 ## 4. Postgres-Backed Per-IP Rate Limits (Serverless-Safe)
 Because Vercel serverless instances are stateless and ephemeral, rate limiting **must not** rely on in-memory `Map` counters.
-- Client IP is extracted from `x-forwarded-for` (first hop) / `x-real-ip`, salted with server-only `IP_HASH_SALT`, and hashed (`SHA-256`) before storage.
-- Atomic Postgres RPC `public.check_and_increment_rate_limit(p_ip_hash, p_route_key, p_window_seconds, p_max_requests)` enforces fixed-window limits in a single transaction and **fails closed (`503`)** if Postgres or `IP_HASH_SALT` is unavailable:
-  - `POST /api/intake`: **5 requests / 60 seconds** per IP hash
-  - `POST /api/calculate`: **30 requests / 60 seconds** per IP hash
-  - `POST /api/reports`: **20 requests / 60 seconds** per IP hash
-  - `POST /api/leads`: **5 requests / 600 seconds** per IP hash
+- Client IP is derived **only** from Vercel's trusted edge-injected `x-vercel-forwarded-for` header (first hop). Spoofable headers (`x-forwarded-for`, `x-real-ip`) are never trusted. When no trusted IP header is present, requests share a single fallback bucket (`shared_fallback_bucket`) with a stricter limit. Missing `IP_HASH_SALT` causes fail-closed `503` errors on protected routes.
+- Atomic Postgres RPC `public.check_and_increment_rate_limit(p_ip_hash, p_route_key, p_window_seconds, p_max_requests)` enforces fixed-window limits and **fails closed (`503`)** on `/api/reports`, `/api/leads`, and `/api/intake` if Postgres or `IP_HASH_SALT` is unavailable (optional `/api/calculate` fails open to a coarse in-memory limiter):
+  - `POST /api/intake`: **5 requests / 60 seconds** per IP hash (fallback bucket: `1` / 60s)
+  - `POST /api/calculate`: **30 requests / 60 seconds** (optional; fails open to coarse memory bucket)
+  - `POST /api/reports`: **20 requests / 60 seconds** per IP hash (fallback bucket: `5` / 60s)
+  - `POST /api/leads`: **5 requests / 600 seconds** per IP hash (fallback: `2` / 600s), plus **3/hour per email hash**, **10/hour per report ID**, and global `RESEND_DAILY_SEND_CAP` (default `80/day`).
 - Exceeded limits return HTTP `429` with `Retry-After` and trigger automatic manual fallback on `/api/intake`.
 
 ## 5. Payload Size Caps
