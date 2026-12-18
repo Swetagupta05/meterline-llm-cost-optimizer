@@ -40,9 +40,14 @@ export function AssumptionsPanel({
       : "Unknown";
 
   const parseNum = (raw: string): number => {
+    if (raw.trim() === "") return Number.NaN;
     const n = Number(raw);
-    return raw.trim() === "" || !Number.isFinite(n) ? 0 : n;
+    return Number.isFinite(n) ? n : Number.NaN;
   };
+
+  const assumptionErrors = Object.entries(errors).filter(([k]) =>
+    k.startsWith("assumptions.")
+  );
 
   return (
     <section
@@ -96,6 +101,17 @@ export function AssumptionsPanel({
         </div>
       ) : null}
 
+      {assumptionErrors.length > 0 ? (
+        <div
+          role="alert"
+          className="mt-4 rounded-lg border border-rose-500/60 bg-rose-950/40 p-3 text-xs text-rose-100"
+        >
+          {assumptionErrors.map(([k, msg]) => (
+            <p key={k}>{msg}</p>
+          ))}
+        </div>
+      ) : null}
+
       <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
         {/* Editable Estimate 1: Routing Easy Share */}
         <div className="rounded-lg border border-slate-800 bg-slate-950/70 p-4">
@@ -116,16 +132,27 @@ export function AssumptionsPanel({
             inputMode="numeric"
             min={0}
             max={100}
-            value={assumptions.routingEasySharePct}
+            value={
+              Number.isNaN(assumptions.routingEasySharePct)
+                ? ""
+                : assumptions.routingEasySharePct
+            }
             aria-invalid={Boolean(errors["assumptions.routingEasySharePct"])}
-            aria-describedby="assumption-routingEasySharePct-help"
+            aria-describedby={
+              errors["assumptions.routingEasySharePct"]
+                ? "assumption-routingEasySharePct-error assumption-routingEasySharePct-help"
+                : "assumption-routingEasySharePct-help"
+            }
             onChange={(e) =>
               onChangeAssumption("routingEasySharePct", parseNum(e.target.value))
             }
             className="mt-2 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
           />
           {errors["assumptions.routingEasySharePct"] ? (
-            <p className="mt-1 text-xs text-rose-300">
+            <p
+              id="assumption-routingEasySharePct-error"
+              className="mt-1 text-xs text-rose-300"
+            >
               {errors["assumptions.routingEasySharePct"]}
             </p>
           ) : null}
@@ -156,16 +183,27 @@ export function AssumptionsPanel({
             inputMode="numeric"
             min={0}
             max={100}
-            value={assumptions.cacheReadHitPct}
+            value={
+              Number.isNaN(assumptions.cacheReadHitPct)
+                ? ""
+                : assumptions.cacheReadHitPct
+            }
             aria-invalid={Boolean(errors["assumptions.cacheReadHitPct"])}
-            aria-describedby="assumption-cacheReadHitPct-help"
+            aria-describedby={
+              errors["assumptions.cacheReadHitPct"]
+                ? "assumption-cacheReadHitPct-error assumption-cacheReadHitPct-help"
+                : "assumption-cacheReadHitPct-help"
+            }
             onChange={(e) =>
               onChangeAssumption("cacheReadHitPct", parseNum(e.target.value))
             }
             className="mt-2 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
           />
           {errors["assumptions.cacheReadHitPct"] ? (
-            <p className="mt-1 text-xs text-rose-300">
+            <p
+              id="assumption-cacheReadHitPct-error"
+              className="mt-1 text-xs text-rose-300"
+            >
               {errors["assumptions.cacheReadHitPct"]}
             </p>
           ) : null}
@@ -196,16 +234,27 @@ export function AssumptionsPanel({
             inputMode="numeric"
             min={0}
             max={100}
-            value={assumptions.cacheWritePct}
+            value={
+              Number.isNaN(assumptions.cacheWritePct)
+                ? ""
+                : assumptions.cacheWritePct
+            }
             aria-invalid={Boolean(errors["assumptions.cacheWritePct"])}
-            aria-describedby="assumption-cacheWritePct-help"
+            aria-describedby={
+              errors["assumptions.cacheWritePct"]
+                ? "assumption-cacheWritePct-error assumption-cacheWritePct-help"
+                : "assumption-cacheWritePct-help"
+            }
             onChange={(e) =>
               onChangeAssumption("cacheWritePct", parseNum(e.target.value))
             }
             className="mt-2 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-white"
           />
           {errors["assumptions.cacheWritePct"] ? (
-            <p className="mt-1 text-xs text-rose-300">
+            <p
+              id="assumption-cacheWritePct-error"
+              className="mt-1 text-xs text-rose-300"
+            >
               {errors["assumptions.cacheWritePct"]}
             </p>
           ) : null}

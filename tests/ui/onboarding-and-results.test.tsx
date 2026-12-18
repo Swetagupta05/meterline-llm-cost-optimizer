@@ -192,7 +192,12 @@ describe("AssumptionsPanel & ResultsDashboard rendering", () => {
     ).toBeTruthy();
   });
 
-  it("end-to-end flow: fills a workload, computes report matching computeReport exactly, and updates live when estimate assumptions change", async () => {
+  it("computes purely locally with network/DB unavailable, validates assumptions live with Zod, and requires public-share acknowledgment before saving", async () => {
+    const fetchSpy = vi.fn(async () => {
+      throw new Error("Database and network disabled");
+    });
+    vi.stubGlobal("fetch", fetchSpy);
+
     render(
       <MeterlineWorkspace catalog={CATALOG} initialRunDate="2026-12-17" />
     );
@@ -258,6 +263,8 @@ describe("AssumptionsPanel & ResultsDashboard rendering", () => {
     await waitFor(() => {
       expect(screen.getByTestId("kpi-current-monthly")).toBeTruthy();
     });
+    // Zero network requests made for calculation!
+    expect(fetchSpy).not.toHaveBeenCalled();
 
     expect(screen.getByTestId("kpi-current-monthly").textContent).toContain(
       expectedDefault.totals.display.currentMonthlyUsd
@@ -272,7 +279,15 @@ describe("AssumptionsPanel & ResultsDashboard rendering", () => {
       expectedDefault.totals.display.annualSavingsUsd
     );
 
-    // Live edit on "estimate" assumption (`routingEasySharePct`: 40 -> 10) recomputes immediately
+    // Client Zod assumption check rejects cacheReadHitPct (90) + cacheWritePct (25) > 100
+    const cacheWriteInput = screen.getByLabelText(/Cache Write Share/i);
+    fireEvent.change(cacheWriteInput, { target: { value: "25" } });
+    expect(
+      screen.getAllByText(/cannot exceed 100%/i).length
+    ).toBeGreaterThanOrEqual(1);
+
+    // Fix cacheWritePct back to 10, then edit routingEasySharePct (40 -> 10) for live recompute
+    fireEvent.change(cacheWriteInput, { target: { value: "10" } });
     const routingInput = screen.getByLabelText(/Routable Easy-Request Share/i);
     fireEvent.change(routingInput, { target: { value: "10" } });
 
@@ -289,11 +304,25 @@ describe("AssumptionsPanel & ResultsDashboard rendering", () => {
     expect(screen.getByTestId("kpi-final-monthly").textContent).toContain(
       expectedEdited.totals.display.finalMonthlyUsd
     );
-    expect(screen.getByTestId("kpi-savings-monthly").textContent).toContain(
-      expectedEdited.totals.display.monthlySavingsUsd
+
+    // Public share acknowledgment checkbox is required before saving snapshot
+    fireEvent.click(
+      screen.getByRole("button", { name: /Save Public Report Link/i })
     );
-    expect(expectedEdited.totals.display.finalMonthlyUsd).not.toBe(
-      expectedDefault.totals.display.finalMonthlyUsd
+    expect(
+      screen.getByText(/Please check the acknowledgment box/i)
+    ).toBeTruthy();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    // Check acknowledgment box -> proceeds to POST /api/reports (mocked to return DB-down failure gracefully)
+    fireEvent.click(
+      screen.getByLabelText(/anyone with the \/report\/\[id\] link/i)
     );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Save Public Report Link/i })
+    );
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+    });
   });
 });

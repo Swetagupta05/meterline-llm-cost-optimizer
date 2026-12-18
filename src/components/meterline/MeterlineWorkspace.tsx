@@ -6,16 +6,13 @@ import { computeReport } from "@/lib/engine";
 import type { EngineReport } from "@/lib/engine/types";
 import type { VerifiedCatalogEntry } from "@/lib/pricing/verified-schema";
 import {
-  deserializeEngineReport,
-  type SerializedEngineReport,
-} from "@/lib/workloads/serialize";
-import {
   buildEngineAssumptions,
   buildSampleStack,
   createCalculateReportSchema,
   createEmptyWorkload,
   DEFAULT_EDITABLE_ASSUMPTIONS,
   DRAFT_STORAGE_KEY,
+  EditableAssumptionsSchema,
   MAX_WORKLOADS,
   toEngineWorkloads,
   type EditableAssumptions,
@@ -67,12 +64,12 @@ export function MeterlineWorkspace({
     ManualWorkloadFormValues[] | null
   >(null);
   const [report, setReport] = useState<EngineReport | null>(null);
-  const [runDate, setRunDate] = useState<string>(initialRunDate);
+  const [runDate] = useState<string>(initialRunDate);
   const [errors, setErrors] = useState<FieldErrorMap>({});
   const [maxLimitNotice, setMaxLimitNotice] = useState<string | null>(null);
   const [hasRestoredDraft, setHasRestoredDraft] = useState<boolean>(false);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isSavingSnapshot, setIsSavingSnapshot] = useState<boolean>(false);
+  const [publicAckChecked, setPublicAckChecked] = useState<boolean>(false);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
   const [savedSnapshot, setSavedSnapshot] = useState<{
     reportId: string;
@@ -231,14 +228,44 @@ export function MeterlineWorkspace({
     const next = { ...assumptions, [field]: value };
     setAssumptions(next);
     setSavedSnapshot(null);
+
+    const parsedAssumptions = EditableAssumptionsSchema.safeParse(next);
+    if (!parsedAssumptions.success) {
+      const nextErrors: FieldErrorMap = {};
+      for (const [k, v] of Object.entries(errors)) {
+        if (!k.startsWith("assumptions.")) nextErrors[k] = v;
+      }
+      for (const issue of parsedAssumptions.error.issues) {
+        const key = `assumptions.${issue.path.join(".")}`;
+        if (!nextErrors[key]) nextErrors[key] = issue.message;
+      }
+      setErrors(nextErrors);
+      return;
+    }
+
+    setErrors((prev) => {
+      const cleaned: FieldErrorMap = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (!k.startsWith("assumptions.")) cleaned[k] = v;
+      }
+      return cleaned;
+    });
+
     if (confirmedWorkloads) {
-      recomputeLive(confirmedWorkloads, next, runDate);
+      recomputeLive(confirmedWorkloads, parsedAssumptions.data, runDate);
     }
   };
 
   const handleResetAssumptions = () => {
     setAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS);
     setSavedSnapshot(null);
+    setErrors((prev) => {
+      const cleaned: FieldErrorMap = {};
+      for (const [k, v] of Object.entries(prev)) {
+        if (!k.startsWith("assumptions.")) cleaned[k] = v;
+      }
+      return cleaned;
+    });
     if (confirmedWorkloads) {
       recomputeLive(confirmedWorkloads, DEFAULT_EDITABLE_ASSUMPTIONS, runDate);
     }
@@ -258,7 +285,10 @@ export function MeterlineWorkspace({
     }
   };
 
-  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+  /**
+   * Computes strictly locally in-process via `computeReport` (no network or DB required).
+   */
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const parsed = requestSchema.safeParse({ workloads, assumptions });
     if (!parsed.success) {
@@ -277,46 +307,6 @@ export function MeterlineWorkspace({
     setErrors({});
     setSavedSnapshot(null);
     setSnapshotError(null);
-    setIsSubmitting(true);
-
-    try {
-      const res = await fetch("/api/calculate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(parsed.data),
-      });
-
-      if (!res.ok) {
-        const errJson = (await res.json()) as {
-          error?: string;
-          issues?: Array<{ path: string; message: string }>;
-        };
-        const serverErrs: FieldErrorMap = {};
-        for (const issue of errJson.issues ?? []) {
-          serverErrs[issue.path || "form"] = issue.message;
-        }
-        if (Object.keys(serverErrs).length === 0) {
-          serverErrs["form"] =
-            errJson.error ?? `Calculation failed (HTTP ${res.status}).`;
-        }
-        setErrors(serverErrs);
-        return;
-      }
-
-      const data = (await res.json()) as {
-        runDate: string;
-        report: SerializedEngineReport;
-      };
-      setRunDate(data.runDate);
-      setConfirmedWorkloads(parsed.data.workloads);
-      setReport(deserializeEngineReport(data.report));
-      return;
-    } catch {
-      // Fallback to pure local deterministic computeReport when no HTTP backend is reachable (e.g. isolated jsdom test)
-    } finally {
-      setIsSubmitting(false);
-    }
-
     setConfirmedWorkloads(parsed.data.workloads);
     setReport(
       computeReport(
@@ -329,13 +319,22 @@ export function MeterlineWorkspace({
   };
 
   const handleSaveSnapshot = async () => {
+    if (!publicAckChecked) {
+      setSnapshotError(
+        "Please check the acknowledgment box confirming that anyone with the public link can view models, volumes, and savings."
+      );
+      return;
+    }
+
     const activeWorkloads = confirmedWorkloads ?? workloads;
     const parsed = requestSchema.safeParse({
       workloads: activeWorkloads,
       assumptions,
     });
     if (!parsed.success) {
-      setSnapshotError("Fix form validation errors before saving a snapshot.");
+      setSnapshotError(
+        "Fix validation errors on your workloads or assumptions before saving a snapshot."
+      );
       return;
     }
 
@@ -402,7 +401,7 @@ export function MeterlineWorkspace({
           workloads={workloads}
           errors={errors}
           maxLimitNotice={maxLimitNotice}
-          isSubmitting={isSubmitting}
+          isSubmitting={false}
           hasRestoredDraft={hasRestoredDraft}
           onAddWorkload={handleAddWorkload}
           onRemoveWorkload={handleRemoveWorkload}
@@ -439,30 +438,51 @@ export function MeterlineWorkspace({
               aria-labelledby="share-snapshot-heading"
               className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6"
             >
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div>
-                  <h3
-                    id="share-snapshot-heading"
-                    className="text-lg font-semibold text-white"
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <h3
+                      id="share-snapshot-heading"
+                      className="text-lg font-semibold text-white"
+                    >
+                      Save Immutable Public Snapshot &amp; Share Link
+                    </h3>
+                    <p className="mt-1 text-xs text-slate-300">
+                      Generates an immutable UUID v4 link at{" "}
+                      <code>/report/[id]</code> with sanitized generic labels and
+                      stored assumptions.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveSnapshot}
+                    disabled={isSavingSnapshot}
+                    className="min-h-[44px] rounded-lg border border-emerald-500/60 bg-emerald-950/60 px-4 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-60"
                   >
-                    Save Immutable Public Snapshot &amp; Share Link
-                  </h3>
-                  <p className="mt-1 text-xs text-slate-300">
-                    Generates an immutable UUID v4 link at{" "}
-                    <code>/report/[id]</code> with sanitized generic labels and
-                    stored assumptions.
-                  </p>
+                    {isSavingSnapshot
+                      ? "Saving Snapshot..."
+                      : "Save Public Report Link"}
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleSaveSnapshot}
-                  disabled={isSavingSnapshot}
-                  className="min-h-[44px] rounded-lg border border-emerald-500/60 bg-emerald-950/60 px-4 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-60"
-                >
-                  {isSavingSnapshot
-                    ? "Saving Snapshot..."
-                    : "Save Public Report Link"}
-                </button>
+
+                <label className="flex min-h-[44px] items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-xs text-amber-100">
+                  <input
+                    id="save-public-ack"
+                    type="checkbox"
+                    checked={publicAckChecked}
+                    onChange={(e) => {
+                      setPublicAckChecked(e.target.checked);
+                      if (e.target.checked) setSnapshotError(null);
+                    }}
+                    className="mt-0.5 h-4 w-4 accent-emerald-400"
+                  />
+                  <span>
+                    Public notice: anyone with the <code>/report/[id]</code>{" "}
+                    link can view model choices, monthly volumes, token
+                    averages, assumptions, and savings (never emails, company
+                    names, or free-text labels).
+                  </span>
+                </label>
               </div>
 
               {snapshotError ? (

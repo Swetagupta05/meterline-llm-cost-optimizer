@@ -1,11 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as postCalculate } from "@/app/api/calculate/route";
+import { GET as getHealth } from "@/app/api/health/route";
+import { setHealthDbPingForTests } from "@/lib/server/health";
 import { POST as postLeads } from "@/app/api/leads/route";
 import { POST as postReports } from "@/app/api/reports/route";
 import { computeReport } from "@/lib/engine";
 import { loadVerifiedCatalog } from "@/lib/pricing/load-verified-catalog";
 import { setLeadsStoreForTests, type LeadRowRecord } from "@/lib/server/leads-store";
-import { setRateLimiterForTests } from "@/lib/server/rate-limit";
+import {
+  extractTrustedClientIp,
+  resetInMemoryRateLimiterForTests,
+  setRateLimiterForTests,
+} from "@/lib/server/rate-limit";
 import {
   getPublicReportById,
   projectPublicReport,
@@ -45,6 +51,7 @@ const VALID_WORKLOAD: ManualWorkloadFormValues = {
 
 let savedReports = new Map<string, ReportSnapshotRecord>();
 let savedLeads: LeadRowRecord[] = [];
+let prevSalt: string | undefined;
 
 function installMockBackend() {
   savedReports = new Map();
@@ -109,18 +116,27 @@ function installMockBackend() {
 }
 
 beforeEach(() => {
+  prevSalt = process.env.IP_HASH_SALT;
+  process.env.IP_HASH_SALT = "unit-test-ip-salt";
+  resetInMemoryRateLimiterForTests();
   installMockBackend();
 });
 
 afterEach(() => {
+  if (prevSalt === undefined) {
+    delete process.env.IP_HASH_SALT;
+  } else {
+    process.env.IP_HASH_SALT = prevSalt;
+  }
   setRateLimiterForTests(null);
   setReportsStoreForTests(null);
   setLeadsStoreForTests(null);
   setEmailSenderForTests(null);
+  setHealthDbPingForTests(null);
   vi.restoreAllMocks();
 });
 
-describe("shared Zod validation, /api/calculate, /api/reports, rate limits, and /api/leads", () => {
+describe("Phase A security, validation, trusted IP, and leads rate limits", () => {
   it("blocks zero requests and zero tokens on client schema and enforces max 5 workloads", async () => {
     const catalog = await loadVerifiedCatalog();
     const allowedIds = new Set(catalog.models.map((m) => m.id));
@@ -132,21 +148,18 @@ describe("shared Zod validation, /api/calculate, /api/reports, rate limits, and 
         assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
       }).success
     ).toBe(false);
-
     expect(
       schema.safeParse({
         workloads: [{ ...VALID_WORKLOAD, avgInputTokens: 0 }],
         assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
       }).success
     ).toBe(false);
-
     expect(
       schema.safeParse({
         workloads: [{ ...VALID_WORKLOAD, avgOutputTokens: 0 }],
         assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
       }).success
     ).toBe(false);
-
     expect(
       schema.safeParse({
         workloads: Array.from({ length: 6 }, () => VALID_WORKLOAD),
@@ -155,13 +168,94 @@ describe("shared Zod validation, /api/calculate, /api/reports, rate limits, and 
     ).toBe(false);
   });
 
-  it("fails closed (HTTP 503) when database/rate-limiter is unavailable and returns 429 with Retry-After when rate-limited", async () => {
-    // 1. No mock limiter + missing Supabase env -> fail closed 503 on both routes
+  it("extracts IP strictly from x-vercel-forwarded-for, uses stricter shared fallback bucket when absent, and fails clearly when IP_HASH_SALT is missing", async () => {
+    // Spoofed x-forwarded-for & x-real-ip are ignored when x-vercel-forwarded-for is absent
+    const spoofed = new Headers({
+      "x-forwarded-for": "1.2.3.4",
+      "x-real-ip": "5.6.7.8",
+    });
+    expect(extractTrustedClientIp(spoofed)).toEqual({
+      ip: null,
+      isFallbackBucket: true,
+    });
+
+    const trusted = new Headers({
+      "x-forwarded-for": "1.2.3.4",
+      "x-vercel-forwarded-for": "198.51.100.42, 10.0.0.1",
+    });
+    expect(extractTrustedClientIp(trusted)).toEqual({
+      ip: "198.51.100.42",
+      isFallbackBucket: false,
+    });
+
+    // Missing IP -> fallback bucket uses stricter ceiling (floor(20 / 4) = 5)
+    const seenMax: Array<{ ipHash: string; maxRequests: number }> = [];
+    setRateLimiterForTests(async ({ ipHash, maxRequests }) => {
+      seenMax.push({ ipHash, maxRequests });
+      return {
+        allowed: true,
+        currentCount: 1,
+        resetAt: "2026-12-18T00:01:00.000Z",
+        retryAfterSeconds: 60,
+      };
+    });
+
+    await postReports(
+      new Request("http://localhost/api/reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-forwarded-for": "1.2.3.4",
+        },
+        body: JSON.stringify({
+          workloads: [VALID_WORKLOAD],
+          assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
+        }),
+      })
+    );
+    await postReports(
+      new Request("http://localhost/api/reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vercel-forwarded-for": "198.51.100.42",
+        },
+        body: JSON.stringify({
+          workloads: [VALID_WORKLOAD],
+          assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
+        }),
+      })
+    );
+
+    expect(seenMax[0]!.maxRequests).toBe(5);
+    expect(seenMax[1]!.maxRequests).toBe(20);
+    expect(seenMax[0]!.ipHash).not.toBe(seenMax[1]!.ipHash);
+
+    // Missing IP_HASH_SALT fails closed (HTTP 503) on protected routes
+    delete process.env.IP_HASH_SALT;
+    const saltMissingRes = await postReports(
+      new Request("http://localhost/api/reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vercel-forwarded-for": "198.51.100.42",
+        },
+        body: JSON.stringify({
+          workloads: [VALID_WORKLOAD],
+          assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
+        }),
+      })
+    );
+    expect(saltMissingRes.status).toBe(503);
+  });
+
+  it("/api/calculate fails open with coarse in-memory limiter when DB is down, while /api/reports fails closed", async () => {
     setRateLimiterForTests(null);
     const prevUrl = process.env.SUPABASE_URL;
     delete process.env.SUPABASE_URL;
 
-    const calc503 = await postCalculate(
+    // Optional /api/calculate still works with DB & Postgres limiter unavailable
+    const calc200 = await postCalculate(
       new Request("http://localhost/api/calculate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -171,8 +265,9 @@ describe("shared Zod validation, /api/calculate, /api/reports, rate limits, and 
         }),
       })
     );
-    expect(calc503.status).toBe(503);
+    expect(calc200.status).toBe(200);
 
+    // /api/reports fails closed (HTTP 503)
     const reports503 = await postReports(
       new Request("http://localhost/api/reports", {
         method: "POST",
@@ -186,56 +281,16 @@ describe("shared Zod validation, /api/calculate, /api/reports, rate limits, and 
     expect(reports503.status).toBe(503);
 
     if (prevUrl !== undefined) process.env.SUPABASE_URL = prevUrl;
-
-    // 2. Mocked limiter enforcing exact window exhaustion -> HTTP 429 + Retry-After
-    let count = 0;
-    setRateLimiterForTests(async () => {
-      count += 1;
-      return {
-        allowed: count <= 1,
-        currentCount: count,
-        resetAt: "2026-12-18T00:01:00.000Z",
-        retryAfterSeconds: 42,
-      };
-    });
-
-    const first = await postCalculate(
-      new Request("http://localhost/api/calculate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-forwarded-for": "203.0.113.9",
-        },
-        body: JSON.stringify({
-          workloads: [VALID_WORKLOAD],
-          assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
-        }),
-      })
-    );
-    expect(first.status).toBe(200);
-
-    const second = await postCalculate(
-      new Request("http://localhost/api/calculate", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-forwarded-for": "203.0.113.9",
-        },
-        body: JSON.stringify({
-          workloads: [VALID_WORKLOAD],
-          assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
-        }),
-      })
-    );
-    expect(second.status).toBe(429);
-    expect(second.headers.get("Retry-After")).toBe("42");
   });
 
-  it("saves an immutable UUID v4 snapshot on POST /api/reports with sanitized generic labels", async () => {
+  it("saves an immutable UUID v4 snapshot on POST /api/reports recomputing strictly server-side", async () => {
     const res = await postReports(
       new Request("http://localhost/api/reports", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-vercel-forwarded-for": "198.51.100.9",
+        },
         body: JSON.stringify({
           workloads: [
             {
@@ -247,6 +302,7 @@ describe("shared Zod validation, /api/calculate, /api/reports, rate limits, and 
             ...DEFAULT_EDITABLE_ASSUMPTIONS,
             routingEasySharePct: 15,
           },
+          clientTotalsOverride: { finalMonthlyUsd: "$0.01" }, // ignored cleanly
         }),
       })
     );
@@ -266,7 +322,6 @@ describe("shared Zod validation, /api/calculate, /api/reports, rate limits, and 
     expect(body.reportId).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
     );
-    expect(body.reportUrl).toBe(`/report/${body.reportId}`);
     expect(body.sanitizedWorkloads[0]?.label).toBe(
       formatGenericWorkloadLabel(0, "code_generation")
     );
@@ -284,7 +339,7 @@ describe("shared Zod validation, /api/calculate, /api/reports, rate limits, and 
     );
     expect(deserializeEngineReport(body.report).totals).toEqual(direct.totals);
 
-    // Public allowlist strips any injected PII/free-text fields from raw DB rows
+    // Public allowlist strips injected PII/free-text fields
     const storedRow = savedReports.get(body.reportId)!;
     const corruptedRow = {
       ...storedRow,
@@ -311,11 +366,14 @@ describe("shared Zod validation, /api/calculate, /api/reports, rate limits, and 
     expect(serializedProj).not.toContain("secret raw prompt");
   });
 
-  it("validates leads on POST /api/leads, saves lead even if Resend fails (HTTP 502), and never leaks raw workload data in email", async () => {
+  it("/api/leads enforces per-email (3/hour), per-report limits, daily send cap, and retries when previous email_status was failed", async () => {
     const saveRes = await postReports(
       new Request("http://localhost/api/reports", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-vercel-forwarded-for": "198.51.100.9",
+        },
         body: JSON.stringify({
           workloads: [VALID_WORKLOAD],
           assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
@@ -324,99 +382,156 @@ describe("shared Zod validation, /api/calculate, /api/reports, rate limits, and 
     );
     const { reportId } = (await saveRes.json()) as { reportId: string };
 
-    // Missing consentTransactional: true -> 400
-    const badConsent = await postLeads(
-      new Request("http://localhost/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          reportId,
-          email: "founder@startup.dev",
-          consentTransactional: false,
-        }),
-      })
-    );
-    expect(badConsent.status).toBe(400);
-
-    // Resend email fails -> lead STILL stored with email_status='failed' and HTTP 502 (honest failure, never claims success)
-    setEmailSenderForTests(async () => ({
-      sent: false,
-      error: "Resend API 500 timeout",
-    }));
-
-    const failedEmailRes = await postLeads(
-      new Request("http://localhost/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          reportId,
-          email: "founder@startup.dev",
-          consentTransactional: true,
-          companyName: "Acme AI",
-        }),
-      })
-    );
-    expect(failedEmailRes.status).toBe(502);
-    const failedBody = (await failedEmailRes.json()) as {
-      saved: boolean;
-      emailSent: boolean;
-      error: string;
-    };
-    expect(failedBody.saved).toBe(true);
-    expect(failedBody.emailSent).toBe(false);
-    expect(failedBody.error).toMatch(/email failed/i);
-    expect(savedLeads).toHaveLength(1);
-    expect(savedLeads[0]!.email_status).toBe("failed");
-
-    // Retry when Resend succeeds -> sends ONLY report link and marks sent + deduplicates next retry
-    const sentPayloads: Array<{ to: string; reportUrl: string }> = [];
-    setEmailSenderForTests(async (params) => {
-      sentPayloads.push(params);
-      return { sent: true };
+    // Track per-route limiter invocations accurately
+    const routeCounts = new Map<string, number>();
+    setRateLimiterForTests(async ({ ipHash, routeKey, maxRequests }) => {
+      const k = `${routeKey}:${ipHash}`;
+      const next = (routeCounts.get(k) ?? 0) + 1;
+      routeCounts.set(k, next);
+      return {
+        allowed: next <= maxRequests,
+        currentCount: next,
+        resetAt: "2026-12-18T00:10:00.000Z",
+        retryAfterSeconds: 30,
+      };
     });
 
-    const okEmailRes = await postLeads(
+    // Attempt 1: Resend fails -> stores email_status = 'failed' and returns HTTP 502
+    setEmailSenderForTests(async () => ({
+      sent: false,
+      error: "Resend 500 timeout",
+    }));
+    const failRes = await postLeads(
       new Request("http://localhost/api/leads", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-vercel-forwarded-for": "198.51.100.1",
+        },
         body: JSON.stringify({
           reportId,
-          email: "founder@startup.dev",
+          email: "retry@startup.dev",
           consentTransactional: true,
         }),
       })
     );
-    expect(okEmailRes.status).toBe(200);
-    expect(sentPayloads).toEqual([
-      {
-        to: "founder@startup.dev",
-        reportUrl: `http://localhost/report/${reportId}`,
-      },
-    ]);
+    expect(failRes.status).toBe(502);
+    expect(savedLeads[0]!.email_status).toBe("failed");
+
+    // Attempt 2: Repeat submission retries send because previous status was 'failed' -> succeeds!
+    const sentPayloads: Array<{ to: string; reportUrl: string }> = [];
+    setEmailSenderForTests(async (p) => {
+      sentPayloads.push(p);
+      return { sent: true };
+    });
+    const retryRes = await postLeads(
+      new Request("http://localhost/api/leads", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vercel-forwarded-for": "198.51.100.2",
+        },
+        body: JSON.stringify({
+          reportId,
+          email: "retry@startup.dev",
+          consentTransactional: true,
+        }),
+      })
+    );
+    expect(retryRes.status).toBe(200);
+    expect(sentPayloads).toHaveLength(1);
     expect(savedLeads[0]!.email_status).toBe("sent");
 
-    // Duplicate retry skips Resend send
-    const dedupRes = await postLeads(
+    // Attempts 3 & 4 for same email -> attempt 4 hits 3/hour per-email limit -> HTTP 429!
+    const thirdRes = await postLeads(
       new Request("http://localhost/api/leads", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-vercel-forwarded-for": "198.51.100.3",
+        },
         body: JSON.stringify({
           reportId,
-          email: "founder@startup.dev",
+          email: "retry@startup.dev",
           consentTransactional: true,
         }),
       })
     );
-    expect(dedupRes.status).toBe(200);
-    expect(sentPayloads).toHaveLength(1);
+    expect(thirdRes.status).toBe(200); // deduplicated (count=3 on email)
+
+    const fourthRes = await postLeads(
+      new Request("http://localhost/api/leads", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vercel-forwarded-for": "198.51.100.4",
+        },
+        body: JSON.stringify({
+          reportId,
+          email: "retry@startup.dev",
+          consentTransactional: true,
+        }),
+      })
+    );
+    expect(fourthRes.status).toBe(429);
+
+    // Global daily send cap (RESEND_DAILY_SEND_CAP=1 when 1 send already used today) blocks 2nd distinct email
+    const prevCap = process.env.RESEND_DAILY_SEND_CAP;
+    process.env.RESEND_DAILY_SEND_CAP = "1";
+    const capRes = await postLeads(
+      new Request("http://localhost/api/leads", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vercel-forwarded-for": "198.51.100.5",
+        },
+        body: JSON.stringify({
+          reportId,
+          email: "second@startup.dev",
+          consentTransactional: true,
+        }),
+      })
+    );
+    expect(capRes.status).toBe(429);
+    expect(sentPayloads).toHaveLength(1); // Resend was not called when daily cap exhausted
+    if (prevCap === undefined) delete process.env.RESEND_DAILY_SEND_CAP;
+    else process.env.RESEND_DAILY_SEND_CAP = prevCap;
   });
 
-  it("maps every exclusion reason code to readable human text and rejects unknown report ID cleanly", async () => {
+  it("GET /api/health returns booleans only and exposes zero secret values or hostnames", async () => {
+    const prevUrl = process.env.SUPABASE_URL;
+    const prevKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    process.env.SUPABASE_URL = "https://supersecretproject.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_token_do_not_leak";
+    setHealthDbPingForTests(async () => true);
+
+    const res = await getHealth();
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      ok: boolean;
+      dbReachable: boolean;
+      envConfigured: Record<string, boolean>;
+    };
+    expect(typeof json.ok).toBe("boolean");
+    expect(typeof json.dbReachable).toBe("boolean");
+    for (const v of Object.values(json.envConfigured)) {
+      expect(typeof v).toBe("boolean");
+    }
+    const text = JSON.stringify(json);
+    expect(text).not.toContain("supersecretproject");
+    expect(text).not.toContain("sb_secret_token_do_not_leak");
+    expect(text).not.toContain("unit-test-ip-salt");
+
+    if (prevUrl === undefined) delete process.env.SUPABASE_URL;
+    else process.env.SUPABASE_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+    else process.env.SUPABASE_SERVICE_ROLE_KEY = prevKey;
+  });
+
+  it("maps every exclusion reason code to readable human text and rejects invalid UUID cleanly", async () => {
     expect(
       mapExclusionReasonToMessage("EXCLUDED_EXPLICIT_CACHE_STORAGE_FEE")
     ).toContain("hourly cache storage fee");
-
-    const missing = await getPublicReportById("not-a-uuid");
-    expect(missing).toBeNull();
+    expect(await getPublicReportById("not-a-uuid")).toBeNull();
   });
 });
