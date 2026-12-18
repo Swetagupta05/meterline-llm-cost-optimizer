@@ -1,24 +1,18 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import verifiedCatalogRaw from "../../../data/pricing/verified-catalog.json";
 import {
-  findDuplicateJsonKeys,
   VerifiedCatalogFileSchema,
   type VerifiedCatalogFile,
 } from "./verified-schema";
 
+let cachedCatalog: VerifiedCatalogFile | null = null;
+
+/**
+ * Loads the verified pricing catalog from static JSON import so Next.js/Vercel
+ * serverless bundles include it reliably without relying on runtime cwd paths.
+ */
 export async function loadVerifiedCatalog(): Promise<VerifiedCatalogFile> {
-  const filePath = path.join(
-    process.cwd(),
-    "data",
-    "pricing",
-    "verified-catalog.json"
-  );
-  const raw = await readFile(filePath, "utf8");
-  const dupKeys = findDuplicateJsonKeys(raw);
-  if (dupKeys.length > 0) {
-    throw new Error(
-      `Duplicate JSON keys in verified-catalog.json: ${dupKeys.join(", ")}`
-    );
+  if (!cachedCatalog) {
+    cachedCatalog = VerifiedCatalogFileSchema.parse(verifiedCatalogRaw);
   }
-  return VerifiedCatalogFileSchema.parse(JSON.parse(raw));
+  return cachedCatalog;
 }
