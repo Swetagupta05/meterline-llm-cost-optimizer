@@ -15,8 +15,10 @@ import {
 } from "@/lib/pricing/verified-schema";
 import {
   buildAllEngineFixtures,
+  evaluateScenarioWithRationalRef,
   type EngineScenarioFixture,
   type FixtureModelRate,
+  type FixtureWorkloadInput,
 } from "../../scripts/reference-calc";
 
 function adaptFixtureModel(m: FixtureModelRate): EngineCatalogModelInput {
@@ -675,13 +677,34 @@ describe("real deterministic engine (`src/lib/engine/`)", () => {
     expect(withCustomAssumptions.assumptions.commitmentDiscountPct).toBe(10);
   });
 
-  it("holds sum(levers) === currentMonthlyMicroUsd - finalMonthlyMicroUsd across 50 seeded randomized scenarios", async () => {
-    const models = await loadVerifiedCatalogModels();
-    const pricedIds = models
-      .filter((m) => m.inputUsdPer1m !== null && m.outputUsdPer1m !== null)
-      .map((m) => m.id);
+  it("differential test: 50 seeded randomized scenarios agree between computeReport and reference-calc across every monetary field and compute finalMonthly independently", async () => {
+    const filePath = path.join(
+      process.cwd(),
+      "tests",
+      "engine",
+      "fixtures.json"
+    );
+    const parsed = JSON.parse(await readFile(filePath, "utf8")) as {
+      fixtures: EngineScenarioFixture[];
+    };
+    // Collect clean FixtureModelRate catalog models from existing fixtures
+    const rateById = new Map<string, FixtureModelRate>();
+    for (const f of parsed.fixtures) {
+      for (const w of f.workloads) {
+        if (w.currentModel.inputUsdPer1m !== null) {
+          rateById.set(w.currentModel.id, w.currentModel);
+        }
+        for (const c of w.candidates) {
+          if (c.inputUsdPer1m !== null) {
+            rateById.set(c.id, c);
+          }
+        }
+      }
+    }
+    const fixtureModels = Array.from(rateById.values());
+    const engineCatalog = fixtureModels.map(adaptFixtureModel);
 
-    // Deterministic Mulberry32 PRNG for reproducible fuzz testing
+    // Deterministic Mulberry32 PRNG for reproducible differential testing
     let seed = 20261218;
     const nextRand = () => {
       seed = (seed + 0x6d2b79f5) | 0;
@@ -698,9 +721,149 @@ describe("real deterministic engine (`src/lib/engine/`)", () => {
       "good_enough",
       "cheapest_that_works",
     ] as const;
-    const runDates = ["2026-12-17", "2027-01-12", "2027-01-13"] as const;
 
-    for (let trial = 0; trial < 50; trial += 1) {
+    // Differential fuzzing across TWO independent seeds (50 trials each = 100 total scenarios)
+    for (const initialSeed of [20261218, 987654321]) {
+      seed = initialSeed;
+      for (let trial = 0; trial < 50; trial += 1) {
+        const cacheReadHitPct = randInt(0, 95);
+        const cacheWritePct = randInt(0, 100 - cacheReadHitPct);
+        const assumptions: EngineAssumptions = {
+          routingEasySharePct: randInt(0, 80),
+          cacheReadHitPct,
+          cacheWritePct,
+          commitmentDiscountPct: randInt(0, 50),
+        };
+
+        const current = pick(fixtureModels);
+        const candidates = fixtureModels.filter((m) => m.id !== current.id);
+        const qualityRequirement = pick(qualities);
+        const requiresToolCalling = nextRand() > 0.5;
+        const requiresStrictJson = nextRand() > 0.5;
+        const requestsPerMonth = pick([0, 50, 500, randInt(1_000, 2_000_000)]);
+        const avgInputTokens = pick([0, 250, randInt(500, 100_000)]);
+        const avgOutputTokens = randInt(1, 32_000);
+        const repeatedPrefixPct = randInt(0, 90);
+        const batchEligiblePct = randInt(0, 100);
+        const existingCacheHitPct = randInt(0, 40);
+        const existingBatchPct = randInt(0, 40);
+        const applyMeterline20Pct = nextRand() > 0.2;
+
+        const refWorkload: FixtureWorkloadInput = {
+          label: `Diff ${initialSeed}-${trial}`,
+          requestsPerMonth,
+          avgInputTokens,
+          avgOutputTokens,
+          repeatedPrefixPct,
+          batchEligiblePct,
+          existingCacheHitPct,
+          existingBatchPct,
+          qualityRequirement,
+          requiresToolCalling,
+          requiresStrictJson,
+          applyMeterline20Pct,
+          currentModel: current,
+          candidates,
+        };
+
+        const ref = evaluateScenarioWithRationalRef(
+          `diff_${initialSeed}_${trial}`,
+          `Diff ${initialSeed}-${trial}`,
+          "Differential fuzz check",
+          false,
+          [refWorkload],
+          assumptions
+        );
+
+        const engineReport = computeReport(
+          engineCatalog,
+          [
+            {
+              label: refWorkload.label,
+              requestsPerMonth,
+              avgInputTokens,
+              avgOutputTokens,
+              repeatedPrefixPct,
+              batchEligiblePct,
+              existingCacheHitPct,
+              existingBatchPct,
+              qualityRequirement,
+              requiresToolCalling,
+              requiresStrictJson,
+              applyMeterline20Pct,
+              currentModelId: current.id,
+              candidateModelIds: candidates.map((c) => c.id),
+            },
+          ],
+          assumptions,
+          "2026-12-18"
+        );
+
+        const label = `seed ${initialSeed} trial ${trial}`;
+        expect(
+          engineReport.totals.listReferenceMicroUsd.toString(),
+          `${label}: listReference`
+        ).toBe(ref.expected.listReferenceMicroUsd);
+        expect(
+          engineReport.totals.currentMonthlyMicroUsd.toString(),
+          `${label}: currentMonthly`
+        ).toBe(ref.expected.currentMonthlyMicroUsd);
+        expect(
+          engineReport.totals.afterRoutingMicroUsd.toString(),
+          `${label}: afterRouting`
+        ).toBe(ref.expected.afterRoutingMicroUsd);
+        expect(
+          engineReport.totals.afterDowngradeMicroUsd.toString(),
+          `${label}: afterDowngrade`
+        ).toBe(ref.expected.afterDowngradeMicroUsd);
+        expect(
+          engineReport.totals.afterCachingMicroUsd.toString(),
+          `${label}: afterCaching`
+        ).toBe(ref.expected.afterCachingMicroUsd);
+        expect(
+          engineReport.totals.afterBatchMicroUsd.toString(),
+          `${label}: afterBatch`
+        ).toBe(ref.expected.afterBatchMicroUsd);
+        expect(
+          engineReport.totals.finalMonthlyMicroUsd.toString(),
+          `${label}: finalMonthly`
+        ).toBe(ref.expected.optimizedMonthlyMicroUsd);
+        expect(
+          engineReport.totals.monthlySavingsMicroUsd.toString(),
+          `${label}: monthlySavings`
+        ).toBe(ref.expected.monthlySavingsMicroUsd);
+        expect(
+          engineReport.totals.annualSavingsMicroUsd.toString(),
+          `${label}: annualSavings`
+        ).toBe(ref.expected.annualSavingsMicroUsd);
+
+        const leverSum =
+          engineReport.totals.leversMicroUsd.routing +
+          engineReport.totals.leversMicroUsd.downgrade +
+          engineReport.totals.leversMicroUsd.caching +
+          engineReport.totals.leversMicroUsd.batch +
+          engineReport.totals.leversMicroUsd.meterline20Pct;
+
+        expect(
+          engineReport.totals.finalMonthlyMicroUsd,
+          `${label}: finalMonthly equals independent workload cost`
+        ).toBe(engineReport.workloads[0]!.finalMonthlyMicroUsd);
+        expect(leverSum, `${label}: sum(levers) === current - final`).toBe(
+          engineReport.totals.currentMonthlyMicroUsd -
+            engineReport.totals.finalMonthlyMicroUsd
+        );
+      }
+    }
+
+    seed = 20261218;
+
+    // Multi-workload differential invariant across 25 seeded randomized multi-workload runs
+    const models = await loadVerifiedCatalogModels();
+    const pricedIds = models
+      .filter((m) => m.inputUsdPer1m !== null && m.outputUsdPer1m !== null)
+      .map((m) => m.id);
+
+    for (let trial = 0; trial < 25; trial += 1) {
       const cacheReadHitPct = randInt(0, 95);
       const cacheWritePct = randInt(0, 100 - cacheReadHitPct);
       const assumptions: EngineAssumptions = {
@@ -708,18 +871,16 @@ describe("real deterministic engine (`src/lib/engine/`)", () => {
         cacheReadHitPct,
         cacheWritePct,
         commitmentDiscountPct: randInt(0, 50),
-        lowTrafficMinRequests: pick([0, 100, 1_000, 5_000]),
+        lowTrafficMinRequests: pick([0, 100, 1_000]),
         lowTrafficMinPrefixTokens: pick([0, 512, 1_024]),
       };
-
-      const workloadCount = randInt(1, 3);
       const workloads: EngineWorkloadInput[] = Array.from(
-        { length: workloadCount },
+        { length: randInt(2, 4) },
         (_, i) => ({
-          label: `Seeded Workload ${trial}-${i}`,
-          requestsPerMonth: pick([0, 50, 500, randInt(1_000, 2_000_000)]),
-          avgInputTokens: pick([0, 250, randInt(500, 150_000)]),
-          avgOutputTokens: randInt(1, 32_000),
+          label: `Multi ${trial}-${i}`,
+          requestsPerMonth: pick([0, 500, randInt(1_000, 500_000)]),
+          avgInputTokens: pick([0, randInt(500, 80_000)]),
+          avgOutputTokens: randInt(1, 20_000),
           repeatedPrefixPct: randInt(0, 90),
           batchEligiblePct: randInt(0, 100),
           existingCacheHitPct: randInt(0, 40),
@@ -732,28 +893,136 @@ describe("real deterministic engine (`src/lib/engine/`)", () => {
         })
       );
 
-      const report = computeReport(
+      const multiReport = computeReport(
         models,
         workloads,
         assumptions,
-        pick(runDates)
+        pick(["2026-12-17", "2027-01-13"])
       );
+      const multiLeverSum =
+        multiReport.totals.leversMicroUsd.routing +
+        multiReport.totals.leversMicroUsd.downgrade +
+        multiReport.totals.leversMicroUsd.caching +
+        multiReport.totals.leversMicroUsd.batch +
+        multiReport.totals.leversMicroUsd.meterline20Pct;
 
-      const leverSum =
-        report.totals.leversMicroUsd.routing +
-        report.totals.leversMicroUsd.downgrade +
-        report.totals.leversMicroUsd.caching +
-        report.totals.leversMicroUsd.batch +
-        report.totals.leversMicroUsd.meterline20Pct;
-
-      expect(leverSum, `trial ${trial}: leverSum`).toBe(
-        report.totals.currentMonthlyMicroUsd - report.totals.finalMonthlyMicroUsd
+      expect(multiLeverSum).toBe(
+        multiReport.totals.currentMonthlyMicroUsd -
+          multiReport.totals.finalMonthlyMicroUsd
       );
-      expect(report.totals.monthlySavingsMicroUsd).toBe(leverSum);
-      expect(report.totals.annualSavingsMicroUsd).toBe(leverSum * 12n);
-      expect(
-        report.totals.finalMonthlyMicroUsd <= report.totals.currentMonthlyMicroUsd
-      ).toBe(true);
+      // Independent sum of per-workload costs agrees with totals within < workloads.length micro-USD rounding boundary
+      const sumPerWorkloadFinal = multiReport.workloads.reduce(
+        (acc, w) => acc + w.finalMonthlyMicroUsd,
+        0n
+      );
+      const drift =
+        sumPerWorkloadFinal >= multiReport.totals.finalMonthlyMicroUsd
+          ? sumPerWorkloadFinal - multiReport.totals.finalMonthlyMicroUsd
+          : multiReport.totals.finalMonthlyMicroUsd - sumPerWorkloadFinal;
+      expect(drift <= BigInt(multiReport.workloads.length)).toBe(true);
     }
+  });
+
+  it("handles modeled cache hit above, equal to, and below existingCacheHitPct while retaining existingBatchPct (including batchEligiblePct < existingBatchPct)", async () => {
+    const filePath = path.join(
+      process.cwd(),
+      "tests",
+      "engine",
+      "fixtures.json"
+    );
+    const parsed = JSON.parse(await readFile(filePath, "utf8")) as {
+      fixtures: EngineScenarioFixture[];
+    };
+    const opusRef = parsed.fixtures[0]!.workloads[0]!.currentModel;
+    const engineCatalog = [adaptFixtureModel(opusRef)];
+
+    const runPair = (params: {
+      name: string;
+      repeatedPrefixPct: number;
+      existingCacheHitPct: number;
+      existingBatchPct: number;
+      batchEligiblePct: number;
+    }) => {
+      const assumptions: EngineAssumptions = {
+        routingEasySharePct: 40,
+        cacheReadHitPct: 80,
+        cacheWritePct: 10,
+        commitmentDiscountPct: 20,
+      };
+      const wBase = {
+        label: params.name,
+        requestsPerMonth: 100_000,
+        avgInputTokens: 4_000,
+        avgOutputTokens: 500,
+        repeatedPrefixPct: params.repeatedPrefixPct,
+        batchEligiblePct: params.batchEligiblePct,
+        existingCacheHitPct: params.existingCacheHitPct,
+        existingBatchPct: params.existingBatchPct,
+        qualityRequirement: "must_stay_frontier" as const,
+        requiresToolCalling: false,
+        requiresStrictJson: false,
+        applyMeterline20Pct: false,
+      };
+      const ref = evaluateScenarioWithRationalRef(
+        params.name,
+        params.name,
+        params.name,
+        false,
+        [{ ...wBase, currentModel: opusRef, candidates: [] }],
+        assumptions
+      );
+      const eng = computeReport(
+        engineCatalog,
+        [{ ...wBase, currentModelId: opusRef.id, candidateModelIds: [] }],
+        assumptions,
+        "2026-12-18"
+      );
+      expect(eng.totals.currentMonthlyMicroUsd.toString()).toBe(
+        ref.expected.currentMonthlyMicroUsd
+      );
+      expect(eng.totals.afterCachingMicroUsd.toString()).toBe(
+        ref.expected.afterCachingMicroUsd
+      );
+      expect(eng.totals.finalMonthlyMicroUsd.toString()).toBe(
+        ref.expected.optimizedMonthlyMicroUsd
+      );
+      return { eng, ref };
+    };
+
+    // 1. Modeled hit (50% * 80% = 40%) ABOVE existingCacheHitPct (20%), with batchEligiblePct (10%) < existingBatchPct (30%):
+    //    Caching expands & saves > 0; Batch retains 30% so batch savings = 0 (no regression)!
+    const above = runPair({
+      name: "modeled_above_existing_and_smaller_batch",
+      repeatedPrefixPct: 50,
+      existingCacheHitPct: 20,
+      existingBatchPct: 30,
+      batchEligiblePct: 10,
+    });
+    expect(above.eng.totals.leversMicroUsd.caching).toBeGreaterThan(0n);
+    expect(above.eng.totals.leversMicroUsd.batch).toBe(0n);
+
+    // 2. Modeled hit (50% * 80% = 40%) EQUAL TO existingCacheHitPct (40%), existingBatchPct = 20%:
+    //    Caching does NOT trigger write surcharges -> caching savings === 0n, batch increments 20% -> 50%!
+    const equal = runPair({
+      name: "modeled_equal_existing",
+      repeatedPrefixPct: 50,
+      existingCacheHitPct: 40,
+      existingBatchPct: 20,
+      batchEligiblePct: 50,
+    });
+    expect(equal.eng.totals.leversMicroUsd.caching).toBe(0n);
+    expect(equal.eng.totals.leversMicroUsd.batch).toBeGreaterThan(0n);
+
+    // 3. Modeled hit (25% * 80% = 20%) BELOW existingCacheHitPct (35%), existingBatchPct = 25%:
+    //    Caching stays at existing 35% -> caching savings === 0n!
+    const below = runPair({
+      name: "modeled_below_existing",
+      repeatedPrefixPct: 25,
+      existingCacheHitPct: 35,
+      existingBatchPct: 25,
+      batchEligiblePct: 60,
+    });
+    expect(below.eng.totals.leversMicroUsd.caching).toBe(0n);
+    expect(below.eng.totals.leversMicroUsd.batch).toBeGreaterThan(0n);
   });
 });

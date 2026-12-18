@@ -73,17 +73,22 @@ Entry-level `verificationStatus` (`"verified" | "unverified"`) is for **display/
 - If `entry.validUntil !== null && runDate > entry.validUntil`, **only** the pricing fields listed in `entry.validUntilAppliesTo` (e.g. `["cacheWriteUsdPer1m"]` for Gemini 4 starting `2027-01-12` when writes change from `1.0x` to `1.25x`) are downgraded at runtime to `{ status: "unknown", value: null }`.
 - Engine flags `pricingMayHaveChanged: true` (`PRICING_EXPIRED_AFTER_VALID_UNTIL`), and the UI & `/report/[id]` display **"Pricing may have changed since last verification."**
 
-### Zero Requests & Zero Input Tokens
-- `requestsPerMonth === 0`: cost = `$0.00`, savings = `$0.00`, `savingsPct = 0` (no `0/0` `NaN`), status `"zero_volume"` with notice code `ZERO_REQUESTS`.
-- `avgInputTokens === 0`: input token cost = `$0.00`, caching lever = `$0.00` (with notice code `ZERO_INPUT_TOKENS`), output token cost billed normally.
+### Zero Requests & Zero Input Tokens (Engine vs. UI/API Bounds)
+- **UI & API Validation Bounds:** The manual form and API routes require `requestsPerMonth >= 1`, `avgInputTokens >= 1`, and `avgOutputTokens >= 1` (`max 200_000`) so visitor estimates are blocked from trivial empty inputs.
+- **Engine Unit Behavior (`computeReport`):** If called directly in unit tests with `0`:
+  - `requestsPerMonth === 0`: cost = `$0.00`, savings = `$0.00`, `savingsPct = 0` (no `0/0` `NaN`), status `"zero_volume"` with notice code `ZERO_REQUESTS`.
+  - `avgInputTokens === 0`: input token cost = `$0.00`, caching lever = `$0.00` (with notice code `ZERO_INPUT_TOKENS`), output token cost billed normally.
 
 ---
 
 ## e) Arithmetic & Rounding Policy
 
-- All internal currency math uses exact **`bigint` fixed-scale integer arithmetic** (`1 USD = 1_000_000n microUsd`, intermediate products scaled to `10n ** 36n` integer sub-units — zero floats in any money path).
-- **Round only at display / output conversion:** Intermediate lever stages retain full integer precision without intermediate float truncation; USD cents (`$0.01`) rounding (`microUsdToCents`, half-up) happens **only at display formatting**, while integer micro-dollar stage outputs convert half-up once from exact integer sub-units.
-- Each marginal lever saving is the exact difference of consecutive stage micro-dollar values so `sum(levers) === currentMonthlyMicroUsd - finalMonthlyMicroUsd` holds identically with zero rounding drift.
+- All internal currency math uses exact **`bigint` fixed-scale integer arithmetic** (`1 USD = 10^48` internal sub-units, intermediate pool calculations in `10^-42 USD` multiplied by `10^6` parts-per-million, zero floats in any money path).
+- **Exact Rounding Points (and Zero Premature Intermediate Rounding):**
+  1. During evaluation across the 5 levers (`baseline -> routing -> downgrade -> caching -> batch -> Meterline 20%`), exact `10^-48 USD` integer products are accumulated without intermediate rounding between levers **or** across workloads in `totals`.
+  2. Half-up division by `10^42` (`subUnitsToMicroUsd`) converts each cumulative stage total **once** into integer **micro-dollars** (`1 USD = 1_000_000n` microUsd), both per workload (`workloads[i].*MicroUsd`) and across the summed `total*48` pools (`totals.*MicroUsd`). *(Note: per-workload stage micro-USD values and `totals` micro-USD values each reflect single half-up rounding from `10^-48 USD`, so multi-workload fractional totals can differ from summing already-rounded workload micro-USD lines by `< W` micro-dollars = `< $0.00001`.)*
+  3. Each marginal lever saving (`routing`, `downgrade`, `caching`, `batch`, `meterline20Pct`) is computed as the difference of consecutive stage micro-dollar integers (`currentMicro - afterRoutingMicro`, etc.) so `sum(marginal savings) === currentMonthlyMicroUsd - finalMonthlyMicroUsd` holds identically.
+  4. Final USD cents rounding (`$0.01`, `microUsdToCents`, half-up division by `10_000n`) occurs **strictly at final display formatting**.
 - Annual = `monthly * 12n`.
 
 ---
@@ -99,3 +104,14 @@ Entry-level `verificationStatus` (`"verified" | "unverified"`) is for **display/
 - **Assumption (not a universal provider rule):** Prompt caching requires **both** `requestsPerMonth >= 1_000` (~33 calls/day) **and** `repeatedPrefixTokens >= 1_024` (`Math.floor(avgInputTokens * repeatedPrefixPct / 100) >= 1024`) to generate modelled savings.
 - **Rationale:** Below `1,000` requests/month, volatile/short provider cache TTLs (`5m`–`2h`) typically expire between requests before reuse occurs, and below `1,024` prefix tokens major providers (OpenAI/Anthropic) do not trigger cache hits.
 - **Behavior:** When either threshold is not met, `cachingSavingsMicroUsd = 0n` (labelled `CACHE_BELOW_LOW_TRAFFIC_THRESHOLD`).
+
+---
+
+## h) Interaction with Existing Cache and Batch *(Documented Modeling Assumption)*
+
+When a workload reports pre-existing caching (`existingCacheHitPct > 0`) or batch usage (`existingBatchPct > 0`) on `currentModel`, the engine models new savings relative to that discounted baseline without double-counting:
+
+1. **Retention in Baseline and Later Comparisons:** Existing cache and batch discounts are baked into `currentMonthlyUsd` first and are retained across subsequent same-model comparisons; already-captured discounts never appear as newly generated savings.
+2. **Steady-State Cache Replacement Rule:** Modeled caching represents a full steady-state configuration (`hit = repeatedPrefixPct × cacheReadHitPct`, `write = repeatedPrefixPct × cacheWritePct` across the full `repeatedPrefixPct` prefix) that replaces, rather than stacks additively onto, the baseline's existing cache configuration. It activates only if **both** the Low-Traffic Cache Rule (Section g) passes **and** `modeledHit > existingCacheHitPct`; otherwise caching savings are `0` (preserving `existingCacheHitPct`). Cost is clamped so cache writes can never raise spend above post-downgrade cost.
+3. **Explicit Conservative Limitation:** Because workload inputs only capture `existingCacheHitPct` without historical cache-write churn on existing traffic, the baseline reconstructs existing caching with zero modeled write fee while the expanded steady-state configuration charges `cacheWritePct` across the entire `repeatedPrefixPct` prefix. Consequently, modeled cache expansion savings are conservative (understated), never overstated.
+4. **Existing Batch Retention & Target Share:** While staying on `currentModel`, `existingBatchPct` is preserved during the Lever 3 caching comparison (`afterCaching`) so existing batch savings are not temporarily erased. In Lever 4 (`batch`), the target batch share on `currentModel` is `max(batchEligiblePct, existingBatchPct)`—never regressing below active batch usage—so only the incremental share above `existingBatchPct` is counted as new batch savings.

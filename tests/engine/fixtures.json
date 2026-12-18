@@ -1424,6 +1424,131 @@
         },
         "workingSummary": "Workload: primary=anthropic::claude-opus-5-5, routed=none, base=$9.00 -> final=$9.00"
       }
+    },
+    {
+      "id": "16_cache_expansion_with_existing_batch",
+      "title": "Cache expansion with existing batch retained (trial 43)",
+      "description": "Modeled cache hit (21% * 63% = 13.23%) exceeds existingCacheHitPct (6%) while retaining existingBatchPct (15%) across caching and expanding batch to 30%.",
+      "manualVerifyRequired": true,
+      "assumptions": {
+        "routingEasySharePct": 24,
+        "cacheReadHitPct": 63,
+        "cacheWritePct": 12,
+        "commitmentDiscountPct": 12
+      },
+      "workloads": [
+        {
+          "label": "Workload",
+          "requestsPerMonth": 576700,
+          "avgInputTokens": 23383,
+          "avgOutputTokens": 597,
+          "repeatedPrefixPct": 21,
+          "batchEligiblePct": 30,
+          "existingCacheHitPct": 6,
+          "existingBatchPct": 15,
+          "qualityRequirement": "must_stay_frontier",
+          "requiresToolCalling": false,
+          "requiresStrictJson": false,
+          "applyMeterline20Pct": false,
+          "currentModel": {
+            "id": "anthropic::claude-opus-5-5",
+            "inputUsdPer1m": 4,
+            "outputUsdPer1m": 20,
+            "cachedInputUsdPer1m": 0.2,
+            "cacheWriteUsdPer1m": 5,
+            "batchInputUsdPer1m": 2,
+            "batchOutputUsdPer1m": 10,
+            "batchCachedInputUsdPer1m": 0.1,
+            "cacheBatchStacking": "verified_stacking",
+            "toolCalling": "supported",
+            "structuredOutput": "supported",
+            "contextWindow": 1000000,
+            "qualityTier": "high",
+            "verificationStatus": "verified"
+          },
+          "candidates": [
+            {
+              "id": "openai::gpt-6.2-sol",
+              "inputUsdPer1m": 2,
+              "outputUsdPer1m": 10,
+              "cachedInputUsdPer1m": 0.1,
+              "cacheWriteUsdPer1m": 2.5,
+              "batchInputUsdPer1m": 1,
+              "batchOutputUsdPer1m": 5,
+              "batchCachedInputUsdPer1m": 0.05,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
+              "qualityTier": "adequate",
+              "verificationStatus": "verified"
+            },
+            {
+              "id": "openai::gpt-6-luna",
+              "inputUsdPer1m": 0.1,
+              "outputUsdPer1m": 0.5,
+              "cachedInputUsdPer1m": 0.01,
+              "cacheWriteUsdPer1m": 0.125,
+              "batchInputUsdPer1m": 0.05,
+              "batchOutputUsdPer1m": 0.25,
+              "batchCachedInputUsdPer1m": 0.005,
+              "cacheBatchStacking": "verified_stacking",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 1050000,
+              "qualityTier": "basic",
+              "verificationStatus": "verified"
+            },
+            {
+              "id": "groq::openai/gpt-oss-120b",
+              "inputUsdPer1m": 0.33,
+              "outputUsdPer1m": 0.71,
+              "cachedInputUsdPer1m": 0.165,
+              "cacheWriteUsdPer1m": null,
+              "batchInputUsdPer1m": 0.165,
+              "batchOutputUsdPer1m": 0.355,
+              "batchCachedInputUsdPer1m": null,
+              "cacheBatchStacking": "non_stacking",
+              "toolCalling": "supported",
+              "structuredOutput": "supported",
+              "contextWindow": 131072,
+              "qualityTier": "adequate",
+              "verificationStatus": "verified"
+            }
+          ]
+        }
+      ],
+      "expected": {
+        "status": "ok",
+        "excludedReasons": {
+          "openai::gpt-6.2-sol": "EXCLUDED_BELOW_QUALITY_TIER",
+          "openai::gpt-6-luna": "EXCLUDED_BELOW_QUALITY_TIER",
+          "groq::openai/gpt-oss-120b": "EXCLUDED_BELOW_QUALITY_TIER"
+        },
+        "listReferenceMicroUsd": "60825702400",
+        "currentMonthlyMicroUsd": "53419793261",
+        "afterRoutingMicroUsd": "53419793261",
+        "afterDowngradeMicroUsd": "53419793261",
+        "afterCachingMicroUsd": "50307130395",
+        "afterBatchMicroUsd": "46228173876",
+        "optimizedMonthlyMicroUsd": "46228173876",
+        "leversMicroUsd": {
+          "routing": "0",
+          "downgrade": "0",
+          "caching": "3112662866",
+          "batch": "4078956519",
+          "meterline20Pct": "0"
+        },
+        "monthlySavingsMicroUsd": "7191619385",
+        "annualSavingsMicroUsd": "86299432620",
+        "display": {
+          "currentMonthlyUsd": "$53419.79",
+          "optimizedMonthlyUsd": "$46228.17",
+          "monthlySavingsUsd": "$7191.62",
+          "annualSavingsUsd": "$86299.43"
+        },
+        "workingSummary": "Workload: primary=anthropic::claude-opus-5-5, routed=none, base=$53419.79 -> final=$46228.17"
+      }
     }
   ]
 }

@@ -491,7 +491,20 @@ export function evaluateScenarioWithRationalRef(
       }
       const prefixShare = ratFromPct(w.repeatedPrefixPct);
       if (model.id === w.currentModel.id && w.existingCacheHitPct > 0) {
-        return { hit: existingCacheHitOfInput, write: rat(0n) };
+        const modeledHit = mulRat(prefixShare, cacheHitFrac);
+        const expandsBeyondExisting =
+          modeledHit.num * existingCacheHitOfInput.den >
+          existingCacheHitOfInput.num * modeledHit.den;
+        if (!passesLowTrafficCacheRule || !expandsBeyondExisting) {
+          return { hit: existingCacheHitOfInput, write: rat(0n) };
+        }
+        return {
+          hit: modeledHit,
+          write:
+            model.cacheWriteUsdPer1m !== null
+              ? mulRat(prefixShare, cacheWriteFrac)
+              : rat(0n),
+        };
       }
       if (!passesLowTrafficCacheRule) {
         return { hit: rat(0n), write: rat(0n) };
@@ -508,6 +521,9 @@ export function evaluateScenarioWithRationalRef(
     const pCache = cachePctFor(primaryModel);
     const sCache = cachePctFor(smallModel);
 
+    const preserveExistingBatchOnPrimary =
+      primaryModel.id === w.currentModel.id ? existingBatch : rat(0n);
+
     const primaryWithCacheRat = minRat(
       primaryDowngradedCostRat,
       computeModelCostRat({
@@ -517,7 +533,7 @@ export function evaluateScenarioWithRationalRef(
         avgOutput: outTok,
         cacheHitPctOfInput: pCache.hit,
         cacheWritePctOfInput: pCache.write,
-        batchShare: rat(0n),
+        batchShare: preserveExistingBatchOnPrimary,
       })
     );
     const smallWithCacheRat = minRat(
@@ -534,8 +550,15 @@ export function evaluateScenarioWithRationalRef(
     );
     const afterCachingRat = addRat(primaryWithCacheRat, smallWithCacheRat);
 
-    // Lever 4: Batch pricing
+    // Lever 4: Batch pricing (retains existingBatch when batchEligiblePct < existingBatchPct)
     const effectiveBatchShare = ratFromPct(w.batchEligiblePct);
+    const primaryBatchTarget =
+      primaryModel.id === w.currentModel.id &&
+      existingBatch.num * effectiveBatchShare.den >
+        effectiveBatchShare.num * existingBatch.den
+        ? existingBatch
+        : effectiveBatchShare;
+
     const primaryWithBatchRat = minRat(
       primaryWithCacheRat,
       computeModelCostRat({
@@ -545,7 +568,7 @@ export function evaluateScenarioWithRationalRef(
         avgOutput: outTok,
         cacheHitPctOfInput: pCache.hit,
         cacheWritePctOfInput: pCache.write,
-        batchShare: effectiveBatchShare,
+        batchShare: primaryBatchTarget,
       })
     );
     const smallWithBatchRat = minRat(
@@ -994,6 +1017,36 @@ export function buildAllEngineFixtures(): EngineScenarioFixture[] {
           applyMeterline20Pct: false,
         }),
       ]
+    ),
+    evaluateScenarioWithRationalRef(
+      "16_cache_expansion_with_existing_batch",
+      "Cache expansion with existing batch retained (trial 43)",
+      "Modeled cache hit (21% * 63% = 13.23%) exceeds existingCacheHitPct (6%) while retaining existingBatchPct (15%) across caching and expanding batch to 30%.",
+      true,
+      [
+        makeWorkload({
+          requestsPerMonth: 576_700,
+          avgInputTokens: 23_383,
+          avgOutputTokens: 597,
+          repeatedPrefixPct: 21,
+          batchEligiblePct: 30,
+          existingCacheHitPct: 6,
+          existingBatchPct: 15,
+          qualityRequirement: "must_stay_frontier",
+          candidates: [
+            MODEL_MID_VERIFIED,
+            MODEL_SMALL_VERIFIED,
+            MODEL_GROQ_NON_STACKING,
+          ],
+          applyMeterline20Pct: false,
+        }),
+      ],
+      {
+        routingEasySharePct: 24,
+        cacheReadHitPct: 63,
+        cacheWritePct: 12,
+        commitmentDiscountPct: 12,
+      }
     ),
   ];
 }
