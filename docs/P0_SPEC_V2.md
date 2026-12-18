@@ -94,24 +94,24 @@
 ### 3. Natural-Language Intake & Review (`POST /api/intake`)
 - **Purpose**: Convert plain-English stack descriptions into editable draft workloads for user review before any cost calculation.
 - **User Actions**:
-  - Type/paste description or click an example prompt.
-  - Click `"Extract Workloads"` or `"Enter Manually Instead"`.
-  - Review `"Inferred"` badges, edit any field, then submit confirmed cards.
+  - Type/paste description or click `"Try example description"`.
+  - Click `"Extract Workloads"` or `"Skip and enter manually"`.
+  - Review `"AI-drafted, please check"` badges (`Explicit` / `Inferred` / `Unknown — fill manually`), edit any field, then submit confirmed cards.
 - **Required Fields**:
-  - `description`: trimmed string, `10 .. 4,000` characters.
+  - `description`: trimmed string, `10 .. 2,000` characters (`8 KB` max HTTP request body).
 - **Validation**:
-  - Client & server enforce `10..4,000` chars.
-  - Server sends description as untrusted user data to pinned OpenRouter structured-output model (`OPENROUTER_API_KEY`), validates JSON via `IntakeResponseSchema`, checks every `offeringId` against the verified catalog (remapping or dropping unknown IDs), caps at 5 workloads, and records per-field `inferred` flags.
-  - Protected by Postgres per-IP rate limit and atomic `$5.00/day` UTC budget reservation.
+  - Client & server enforce `10..2,000` chars via `.strict()` `IntakeRequestSchema`.
+  - Server sends description as untrusted delimited data to pinned OpenRouter structured-output model (`OPENROUTER_API_KEY`, `OPENROUTER_INTAKE_MODEL`, `temperature: 0`, `max_tokens: 1,200`), validates JSON via `.strict()` `IntakeExtractionResponseSchema`, reconciles every `offeringId` against the verified catalog (remapping unambiguous bare `modelId`s to `"inferred"` or dropping unknown IDs to `null` / `"unknown"`), caps at 5 workloads, and records per-field `fieldSources`. Raw `description` is never logged or stored.
+  - Protected by fail-closed Postgres per-IP rate limit and atomic `$5.00/day` UTC budget reservation.
 - **States**:
-  - *Empty*: Textarea + char counter (`0 / 4,000`) + `"Enter manually"` option.
-  - *Loading*: `aria-live="polite"` progress state, 12s timeout, duplicate clicks blocked.
-  - *Error / Fallback*: Timeout, 429, `$5/day` cap reached, invalid JSON, or missing API key shows non-blocking fallback banner preserving user text; manual form stays fully usable.
-  - *Success*: Populates `1..5` cards with `"Inferred"` text badges requiring explicit review before calculation.
-- **Mobile Behavior**: Auto-sized textarea (`4–8` rows), reachable action button.
-- **Accessibility**: Labelled textarea, `aria-live="polite"` status region, text-labelled `"Inferred"` badges (not color-only).
+  - *Empty*: Textarea + char counter (`0 / 2,000`) + `"Skip and enter manually"` button.
+  - *Loading*: `"Extracting..."` button disabled state + `aria-live="polite"` progress status, 12s timeout, duplicate clicks blocked.
+  - *Error / Fallback*: Timeout, 429, `$5/day` cap reached, invalid JSON, or missing API key shows non-blocking fallback alert preserving user text in the textarea; manual form stays fully usable.
+  - *Success*: Populates `1..5` cards with visible `"AI-drafted, please check"` text badges requiring explicit user review before calculation.
+- **Mobile Behavior**: Auto-sized textarea (`>=4` rows), `>=44px` touch buttons.
+- **Accessibility**: Labelled textarea, `aria-live="polite"` status region, `role="alert"` error fallback, text-labelled `"AI-drafted, please check"` badges (not color-only).
 - **Acceptance Criteria**:
-  - Malformed LLM JSON, unknown model IDs, and exhausted budget never crash or compute bogus numbers—all fall back cleanly to the manual form.
+  - Malformed LLM JSON, unknown model IDs, prompt-injection payloads, and exhausted budget never crash or compute bogus numbers—all fall back cleanly to the manual form while keeping the user's text intact.
 
 ### 4. Results Dashboard
 - **Purpose**: Present deterministic savings, per-workload explanations, top-3 qualified alternatives, and lever attribution clearly enough to screenshot and trust.
