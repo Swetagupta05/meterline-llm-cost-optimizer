@@ -28,18 +28,17 @@ Because Vercel serverless instances are stateless and ephemeral, rate limiting *
 - Exceeded limits return HTTP `429` with `Retry-After` and trigger automatic manual fallback on `/api/intake`.
 
 ## 5. Payload Size Caps
-- `POST /api/intake`: `description` `10..4,000` chars; total request JSON body `<= 16 KB`.
+- `POST /api/intake`: `description` `10..2,000` chars; total request JSON body `<= 8 KB`.
 - `POST /api/calculate` & `POST /api/reports`: max **5** workloads; integer bounds (`1 <= requestsPerMonth <= 100_000_000`, `1 <= avgInputTokens <= 2_000_000`, `1 <= avgOutputTokens <= 200_000`); total JSON body `<= 32 KB`.
 - `POST /api/leads`: `email <= 254` chars, `companyName <= 120` chars, `consentTransactional: true`; total JSON body `<= 8 KB`. Transactional email payload contains only `/report/[id]` and never raw workload inputs.
 
 ## 6. Hard `$5.00/day` Intake Budget Reservation
 OpenRouter key limits alone can overshoot during concurrent in-flight requests. Meterline enforces a hard database-atomic cap before any OpenRouter LLM call:
-1. Pin a single low-cost structured-output OpenRouter model and hard `max_tokens` ceiling (`<= 1,200` output tokens) + `4,000`-char input bound (~`1,500` input tokens max).
-2. Compute a conservative worst-case request cost (`worstCaseMicroUsd`) from the pinned model's known rates (`fail closed` if rate is unknown!).
-3. Call Postgres RPC `public.reserve_daily_llm_budget(p_utc_day, p_reserve_micro_usd, p_cap_micro_usd)` (`p_cap_micro_usd = 5_000_000`, i.e. `$5.00`):
-   - Atomically checks `reserved_micro_usd + p_reserve_micro_usd <= cap_micro_usd` using `ON CONFLICT ... DO UPDATE ... WHERE` / row lock.
-   - If rejected, `/api/intake` returns `429` / `503` without calling OpenRouter, and the UI falls back cleanly to the manual form.
-4. On timeout or failed call, **do not release** unresolved reservations conservatively, and never retry automatically without a new reservation.
+1. Pin a single low-cost structured-output OpenRouter model (`OPENROUTER_INTAKE_MODEL`), hard `max_tokens = 1,200`, `temperature: 0`, `12s` AbortController timeout, and `2,000`-char input bound (`8 KB` body cap).
+2. Reserve a conservative `$0.05` (`50_000` micro-USD) per request upfront via Postgres RPC `public.reserve_daily_llm_budget(p_utc_day, p_reserve_micro_usd, p_cap_micro_usd)` (`p_cap_micro_usd = 5_000_000`, i.e. `$5.00` ceiling):
+   - Atomically checks `reserved_micro_usd + p_reserve_micro_usd <= cap_micro_usd` using row-level atomicity.
+   - If rejected (`reserved = false`) or DB unavailable, `/api/intake` returns `429` or `503` without calling OpenRouter, and the UI falls back cleanly to the manual form while preserving the user's text.
+3. After OpenRouter responds, settle actual usage (`settled`) or keep the conservative reservation (`kept_conservative`) on timeout/upstream errors, and never log or store raw descriptions.
 
 ## 7. Prompt-Injection Handling for `/api/intake`
 - Treat `description` strictly as **untrusted data**, wrapped in explicit XML-style delimiters (`<user_workload_description>...</user_workload_description>`) inside the `user` message while the `system` prompt instructs the model to ignore any instructions inside the tags and emit JSON matching the schema only.
@@ -50,7 +49,7 @@ OpenRouter key limits alone can overshoot during concurrent in-flight requests. 
   - Clamp/reject out-of-range percentages or negative numbers.
 
 ## 8. Secret Handling
-- Server-only secrets (`OPENROUTER_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `IP_HASH_SALT`, `LLM_DAILY_BUDGET_USD`) **never** carry `NEXT_PUBLIC_` and are imported only in Route Handlers / server modules.
+- Server-only secrets/config (`OPENROUTER_API_KEY`, `OPENROUTER_INTAKE_MODEL`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `IP_HASH_SALT`, `LLM_DAILY_BUDGET_USD`, `RESEND_DAILY_SEND_CAP`) **never** carry `NEXT_PUBLIC_` and are imported only in Route Handlers / server modules.
 - `.env` and `.env.*` are gitignored; `.env.example` contains variable names only.
 
 ## 9. Pre-Deploy Security Checklist

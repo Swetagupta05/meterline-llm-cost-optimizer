@@ -53,6 +53,8 @@ flowchart LR
 
 ### 2. Server-Side Architecture
 - Next.js Route Handlers isolate all privileged credentials (`OPENROUTER_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `IP_HASH_SALT`).
+- **`POST /api/intake`**: Fail-closed Postgres rate limiting (`5 req / 60s`, fallback `1`), `8 KB` cap, `10..2,000` char `.strict()` Zod body validation, atomic `$5.00/day` budget reservation (`reserve_daily_llm_budget`), XML-delimited untrusted input isolation, pinned `OPENROUTER_INTAKE_MODEL` (`temperature: 0`, `1,200` max tokens, `12s` timeout), `.strict()` response schema validation, verified-catalog ID reconciliation, zero raw-text logging, and manual-form fallback JSON on every failure path.
+- **`GET /api/health`**: Returns booleans only indicating whether expected server environment variables are present and Supabase Postgres is reachable (never exposes values or hostnames).
 - **`POST /api/calculate`**: Optional stateless compute endpoint protected first by Postgres per-IP limiting, failing open to a coarse in-memory limiter if the DB is unavailable. Runs shared Zod validation and `computeReport`.
 - **`POST /api/reports`**: Fail-closed Postgres rate limiting + snapshot save route. Validates inputs via Zod, recomputes strictly server-side via `computeReport` (never trusting client totals), builds an immutable UUID v4 snapshot (`sanitized_workloads`, `EngineAssumptions`, `runDate`, `engineVersion`, `catalogVersion`/hash, `checkedAt` dates, and serialized results), and writes to `public.reports` using `SUPABASE_SERVICE_ROLE_KEY`.
 - **`GET /report/[id]`**: Server Component validating UUID v4 format (`404` otherwise), querying allowlisted snapshot columns, passing data through `projectPublicReport` (never calling `computeReport` again so snapshots remain immutable if defaults change), emitting `noindex` + static Open Graph/Twitter meta tags.
@@ -86,9 +88,9 @@ flowchart LR
 - Uses fixed-scale `BigInt` integer math (`1 USD = 10^48` internal sub-units, half-up micro-USD conversion, display rounding strictly to USD cents) across the fixed 5-lever order: `baseline -> routing -> downgrade -> caching -> batch -> Meterline 20% commitment`.
 - Enforces requirement-based gating (display-only `verificationStatus`), short-context caps (`shortContextMaxInputTokens`), per-field `validUntilAppliesTo` runtime expiry, low-traffic cache thresholds, `cacheStorageUsdPer1mPerHour` exclusion, and `sum(marginal savings) === currentMonthlyMicroUsd - finalMonthlyMicroUsd`.
 
-### 7. AI Integration Boundary (Planned: Stage 05)
-- **Single allowed LLM use**: Turning plain-English workload descriptions (and optional short audio transcription) into structured workload drafts.
-- **Guardrails**: Server-only dedicated OpenRouter key, per-IP rate limiting, bounded input length, strict Zod validation, explicit inferred-field markers, automatic manual fallback on timeout/error/invalid JSON, and an atomic database-backed global daily spend ledger capped below **$5.00/day**.
+### 7. AI Integration Boundary (Implemented: `POST /api/intake`)
+- **Single allowed LLM use**: Turning plain-English workload descriptions (`10..2,000` chars) into editable structured workload drafts (`1..5` workloads) — never computing costs, prices, or savings.
+- **Guardrails**: Server-only `OPENROUTER_API_KEY` + pinned `OPENROUTER_INTAKE_MODEL`, fail-closed Postgres per-IP rate limiting, `8 KB` body cap, `temperature: 0`, `1,200` max output tokens, `12s` timeout, XML `<user_workload_description>` prompt-injection isolation, `.strict()` Zod schema validation, catalog ID reconciliation, visible `"AI-drafted, please check"` field markers requiring explicit user confirmation before calculation, automatic manual fallback keeping user textarea input intact on any failure, zero raw-text logging/storage, and an atomic Postgres `$5.00/day` spend ledger (`budget_ledger`).
 
 ### 8. Database (Supabase Postgres)
 - Migrations live in `supabase/migrations/`:

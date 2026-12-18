@@ -2,7 +2,7 @@
 
 **Test runner:** `npm test` (`vitest run`)  
 **Minimum assignment requirement:** >= 8 automated tests (>= 5 cost engine including non-double-counting; >= 2 LLM intake validation).  
-**Current implemented tests:** **54 passing** (`0` skipped).
+**Current implemented tests:** **66 passing** (`0` skipped).
 
 ---
 
@@ -21,6 +21,8 @@
 | `tests/workloads/validation.test.ts` | Client/server Zod parity (0 requests/tokens, >5 workloads), trusted `x-vercel-forwarded-for` + shared fallback bucket + missing `IP_HASH_SALT`, `/api/calculate` fail-open vs. `/api/reports` fail-closed, allowlist projection, `/api/leads` email/report/daily limits & failed-email retry, `/api/health` booleans-only | 8 | Security, API & snapshots | `npx vitest run tests/workloads/validation.test.ts` |
 | `tests/ui/onboarding-and-results.test.tsx` | UI zero-request/token validation + max-5 cap, live client Zod validation on `AssumptionsPanel`, `pricingMayHaveChanged`, exclusion reason rendering, local-only E2E compute (network down), and required public-share acknowledgment checkbox | 4 | React jsdom UI + E2E | `npx vitest run tests/ui/onboarding-and-results.test.tsx` |
 | `tests/reports/snapshot-and-leads.test.tsx` | `/report/[id]` `404` on invalid/unknown UUID, snapshot immutability when defaults change + PII allowlist enforcement, and `LeadCaptureForm` honest failure state when email fails | 3 | Public report & Lead UI | `npx vitest run tests/reports/snapshot-and-leads.test.tsx` |
+| `tests/intake/intake.test.ts` | `/api/intake` valid extraction, malformed JSON fallback, unknown/unambiguous catalog ID reconciliation, out-of-range & `.strict()` extra-key rejection, XML prompt-injection isolation, 12s timeout fallback, `$5/day` budget exhaustion skipping OpenRouter, fail-closed `429`/`503` rate limit, and raw-description non-logging | 10 | AI Intake security & API | `npx vitest run tests/intake/intake.test.ts` |
+| `tests/ui/intake.test.tsx` | `IntakeExtractor` char counter, example loader, `"Skip and enter manually"` focus, error text preservation, and `"AI-drafted, please check"` field badges without auto-calculating before confirmation | 3 | React jsdom Intake UI | `npx vitest run tests/ui/intake.test.tsx` |
 
 ## Reference Calculator Sanity Checks (Non-Engine Fixtures)
 
@@ -28,8 +30,7 @@
 |---|---|---|---|---|
 | `tests/engine/invariants.test.ts` *(Reference Sanity)* | Validates `tests/engine/fixtures.json` count (>=15 + `EngineAssumptions`), BigInt rational self-consistency (`sum(levers) === current - optimized`), and deterministic regeneration of `scripts/reference-calc.ts` | 3 | **Reference Sanity Check** | `npx vitest run tests/engine/invariants.test.ts` |
 
-### Pending Tests
-- `TODO(user)`: Add `tests/intake/intake.test.ts` covering `/api/intake` schema validation, prompt-injection safety, unknown model remapping, timeout/5xx fallback, and `$5/day` atomic budget exhaustion.
+*(All planned P0 suites are implemented; manual fixture verification and live credential checks remain tracked below and in `docs/LIVE_CHECKLIST.md`.)*
 
 ---
 
