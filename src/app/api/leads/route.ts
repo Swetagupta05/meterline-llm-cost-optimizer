@@ -4,23 +4,43 @@ import {
   updateLeadEmailStatus,
   upsertLeadRecord,
 } from "@/lib/server/leads-store";
-import { enforcePerIpRateLimit } from "@/lib/server/rate-limit";
+import {
+  enforceKeyedRateLimit,
+  enforcePerIpRateLimit,
+} from "@/lib/server/rate-limit";
 import { getPublicReportById } from "@/lib/server/reports-store";
 import { sendReportLinkEmail } from "@/lib/server/resend";
 import { LeadCaptureSchema } from "@/lib/workloads/leads-schema";
 
 const MAX_BODY_BYTES = 8 * 1024;
-const RATE_LIMIT_WINDOW_SECONDS = 600;
-const RATE_LIMIT_MAX_REQUESTS = 5;
+const IP_WINDOW_SECONDS = 600;
+const IP_MAX_REQUESTS = 5;
+const EMAIL_WINDOW_SECONDS = 3600;
+const EMAIL_MAX_REQUESTS = 3;
+const REPORT_WINDOW_SECONDS = 3600;
+const REPORT_MAX_REQUESTS = 10;
+const DEFAULT_RESEND_DAILY_SEND_CAP = 80;
+
+function getDailySendCap(): number {
+  const raw = process.env.RESEND_DAILY_SEND_CAP?.trim();
+  if (!raw) return DEFAULT_RESEND_DAILY_SEND_CAP;
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_RESEND_DAILY_SEND_CAP;
+  }
+  return parsed;
+}
 
 export async function POST(request: Request) {
   try {
-    let rateResult;
+    // 1. Per-IP rate limit (strict trusted x-vercel-forwarded-for or shared fallback bucket; fail closed)
+    let ipRate;
     try {
-      rateResult = await enforcePerIpRateLimit(request, {
+      ipRate = await enforcePerIpRateLimit(request, {
         routeKey: "leads",
-        windowSeconds: RATE_LIMIT_WINDOW_SECONDS,
-        maxRequests: RATE_LIMIT_MAX_REQUESTS,
+        windowSeconds: IP_WINDOW_SECONDS,
+        maxRequests: IP_MAX_REQUESTS,
+        fallbackMaxRequests: 2,
       });
     } catch (err) {
       console.error("POST /api/leads rate-limit unavailable:", err);
@@ -33,21 +53,20 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!rateResult.allowed) {
+    if (!ipRate.allowed) {
       return NextResponse.json(
         {
-          error: "Too many email requests. Please wait before retrying.",
-          resetAt: rateResult.resetAt,
+          error: "Too many email requests from this IP. Please wait before retrying.",
+          resetAt: ipRate.resetAt,
         },
         {
           status: 429,
-          headers: {
-            "Retry-After": String(rateResult.retryAfterSeconds),
-          },
+          headers: { "Retry-After": String(ipRate.retryAfterSeconds) },
         }
       );
     }
 
+    // 2. Payload size cap (8 KB)
     const contentLength = request.headers.get("content-length");
     if (contentLength && Number(contentLength) > MAX_BODY_BYTES) {
       return NextResponse.json(
@@ -97,7 +116,61 @@ export async function POST(request: Request) {
       monthlySpendBand,
       purpose,
     } = parsed.data;
+    const normalizedEmail = email.toLowerCase();
 
+    // 3. Per-email rate limit (3/hour) and per-report limit (10/hour)
+    let emailRate;
+    let reportRate;
+    try {
+      emailRate = await enforceKeyedRateLimit({
+        key: `email:${normalizedEmail}`,
+        routeKey: "leads_email",
+        windowSeconds: EMAIL_WINDOW_SECONDS,
+        maxRequests: EMAIL_MAX_REQUESTS,
+      });
+      reportRate = await enforceKeyedRateLimit({
+        key: `report:${reportId}`,
+        routeKey: "leads_report",
+        windowSeconds: REPORT_WINDOW_SECONDS,
+        maxRequests: REPORT_MAX_REQUESTS,
+      });
+    } catch (err) {
+      console.error("POST /api/leads email/report limit error:", err);
+      return NextResponse.json(
+        { error: "Lead rate limiter service is unavailable." },
+        { status: 503 }
+      );
+    }
+
+    if (!emailRate.allowed) {
+      return NextResponse.json(
+        {
+          error:
+            "Per-email hourly limit (3/hour) reached. Please wait before requesting another email.",
+          resetAt: emailRate.resetAt,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(emailRate.retryAfterSeconds) },
+        }
+      );
+    }
+
+    if (!reportRate.allowed) {
+      return NextResponse.json(
+        {
+          error:
+            "Too many email requests for this report link. Please copy the link directly.",
+          resetAt: reportRate.resetAt,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(reportRate.retryAfterSeconds) },
+        }
+      );
+    }
+
+    // 4. Verify referenced report snapshot exists
     let report;
     try {
       report = await getPublicReportById(reportId);
@@ -122,9 +195,10 @@ export async function POST(request: Request) {
     const reportPath = `/report/${reportId}`;
     const fullReportUrl = `${appOrigin}${reportPath}`;
 
+    // 5. Deduplicate only if prior email succeeded; if email_status === 'failed', retry send!
     let existing;
     try {
-      existing = await findExistingLead(reportId, email);
+      existing = await findExistingLead(reportId, normalizedEmail);
     } catch (err) {
       console.error("POST /api/leads lookup failed:", err);
       return NextResponse.json(
@@ -140,7 +214,7 @@ export async function POST(request: Request) {
           emailSent: true,
           deduplicated: true,
           reportUrl: reportPath,
-          message: `Report link was already sent to ${email}.`,
+          message: `Report link was already sent to ${normalizedEmail}.`,
         },
         { status: 200 }
       );
@@ -150,7 +224,7 @@ export async function POST(request: Request) {
     try {
       leadRow = await upsertLeadRecord({
         report_id: reportId,
-        email,
+        email: normalizedEmail,
         company_name: companyName ?? null,
         role: role ?? null,
         monthly_spend_band: monthlySpendBand ?? null,
@@ -167,8 +241,56 @@ export async function POST(request: Request) {
       );
     }
 
+    // 6. Global daily Resend send cap check (below Resend free quota)
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    const dailyCap = getDailySendCap();
+    let dailyQuota;
+    try {
+      dailyQuota = await enforceKeyedRateLimit({
+        key: `daily_send:${todayUtc}`,
+        routeKey: "leads_daily_cap",
+        windowSeconds: 86_400,
+        maxRequests: dailyCap,
+      });
+    } catch (err) {
+      console.error("POST /api/leads daily cap check failed:", err);
+      await updateLeadEmailStatus(
+        leadRow.id,
+        "failed",
+        "Daily quota service unavailable"
+      ).catch(() => {});
+      return NextResponse.json(
+        {
+          saved: true,
+          emailSent: false,
+          reportUrl: reportPath,
+          error:
+            "Your request was saved, but the email quota service is unavailable. Please copy your report link directly below.",
+        },
+        { status: 503 }
+      );
+    }
+
+    if (!dailyQuota.allowed) {
+      const capError = `Daily transactional email cap (${dailyCap}/day) reached.`;
+      await updateLeadEmailStatus(leadRow.id, "failed", capError).catch(() => {});
+      return NextResponse.json(
+        {
+          saved: true,
+          emailSent: false,
+          reportUrl: reportPath,
+          error: `${capError} Your request was saved—please copy your report link directly below.`,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(dailyQuota.retryAfterSeconds) },
+        }
+      );
+    }
+
+    // 7. Send minimal report link email via Resend
     const emailResult = await sendReportLinkEmail({
-      to: email,
+      to: normalizedEmail,
       reportUrl: fullReportUrl,
     });
 
@@ -201,7 +323,7 @@ export async function POST(request: Request) {
         saved: true,
         emailSent: true,
         reportUrl: reportPath,
-        message: `Report link emailed to ${email}.`,
+        message: `Report link emailed to ${normalizedEmail}.`,
       },
       { status: 200 }
     );
