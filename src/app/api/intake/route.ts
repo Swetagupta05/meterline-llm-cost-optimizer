@@ -122,6 +122,9 @@ export async function POST(request: Request) {
       });
     }
 
+    // Load catalog before reserving daily budget so catalog errors never leak a reservation
+    const catalog = await loadVerifiedCatalog();
+
     // 3. Atomic $5/day budget reservation BEFORE invoking OpenRouter
     const utcDay = new Date().toISOString().slice(0, 10);
     let budget;
@@ -146,8 +149,6 @@ export async function POST(request: Request) {
         error: "Daily $5.00 AI extraction safety cap reached for today.",
       });
     }
-
-    const catalog = await loadVerifiedCatalog();
 
     // 4. Call pinned OpenRouter model (never logging raw description!)
     let llmResult;

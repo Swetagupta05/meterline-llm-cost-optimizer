@@ -8,7 +8,10 @@ import {
   INTAKE_TIMEOUT_MS,
 } from "@/lib/intake/prompt";
 import { loadVerifiedCatalog } from "@/lib/pricing/load-verified-catalog";
-import { setBudgetLedgerForTests } from "@/lib/server/budget-ledger";
+import {
+  settleOrReleaseDailyBudget,
+  setBudgetLedgerForTests,
+} from "@/lib/server/budget-ledger";
 import {
   IntakeProviderError,
   setOpenRouterIntakeCallerForTests,
@@ -419,5 +422,107 @@ describe("POST /api/intake — security, validation, budget, injection & fallbac
     ].join("\n");
 
     expect(allLogs).not.toContain(secretCanary);
+  });
+
+  it("11. settles/releases daily budget accurately across 5xx, DISABLED, malformed JSON, schema validation failure, and REST PATCH", async () => {
+    const settleSpy = vi.fn(async () => {});
+    setBudgetLedgerForTests({
+      reserveDailyBudget: async () => ({
+        reserved: true,
+        totalReservedMicroUsd: 50_000,
+        capMicroUsd: 5_000_000,
+      }),
+      settleOrReleaseBudget: settleSpy,
+    });
+
+    // a) Upstream 5xx keeps conservative reservation
+    setOpenRouterIntakeCallerForTests(async () => {
+      throw new IntakeProviderError("UPSTREAM_5XX", "OpenRouter returned HTTP 502.");
+    });
+    const res5xx = await intakePost(
+      makeIntakeRequest({ description: "Support triage agent with 100k monthly calls." })
+    );
+    expect(res5xx.status).toBe(503);
+    expect(settleSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ outcome: "kept_conservative" })
+    );
+
+    // b) Provider DISABLED during call releases full reservation
+    setOpenRouterIntakeCallerForTests(async () => {
+      throw new IntakeProviderError("DISABLED", "Missing intake key.");
+    });
+    const resDisabled = await intakePost(
+      makeIntakeRequest({ description: "Support triage agent with 100k monthly calls." })
+    );
+    expect(resDisabled.status).toBe(503);
+    expect(settleSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ outcome: "released" })
+    );
+
+    // c) Malformed JSON still settles OpenRouter token spend (OpenRouter ran and billed)
+    setOpenRouterIntakeCallerForTests(async () => ({
+      rawContent: "not-json",
+      usageMicroUsd: 9_000,
+    }));
+    const resBadJson = await intakePost(
+      makeIntakeRequest({ description: "Support triage agent with 100k monthly calls." })
+    );
+    expect(resBadJson.status).toBe(422);
+    expect(settleSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ outcome: "settled", actualSpentMicroUsd: 9_000 })
+    );
+
+    // d) Zod schema rejection settles OpenRouter spend cleanly
+    setOpenRouterIntakeCallerForTests(async () => ({
+      rawContent: JSON.stringify({ workloads: [], extra: true }),
+      usageMicroUsd: 11_000,
+    }));
+    const resBadSchema = await intakePost(
+      makeIntakeRequest({ description: "Support triage agent with 100k monthly calls." })
+    );
+    expect(resBadSchema.status).toBe(422);
+    expect(settleSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({ outcome: "settled", actualSpentMicroUsd: 11_000 })
+    );
+
+    // e) Direct REST settle/release logic adjusts reserved_micro_usd & spent_micro_usd accurately
+    setBudgetLedgerForTests(null);
+    process.env.SUPABASE_URL = "https://example.supabase.co";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_test_key";
+    let patchBody: Record<string, unknown> | null = null;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
+      if ((init?.method ?? "GET") === "GET") {
+        return new Response(
+          JSON.stringify([{ reserved_micro_usd: 50_000, spent_micro_usd: 100_000 }]),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        );
+      }
+      patchBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return new Response(null, { status: 204 });
+    });
+
+    await settleOrReleaseDailyBudget({
+      utcDay: "2026-12-18",
+      reservedMicroUsd: 50_000,
+      outcome: "settled",
+      actualSpentMicroUsd: 12_000,
+    });
+    expect(patchBody).toMatchObject({
+      reserved_micro_usd: 12_000,
+      spent_micro_usd: 112_000,
+    });
+
+    await settleOrReleaseDailyBudget({
+      utcDay: "2026-12-18",
+      reservedMicroUsd: 50_000,
+      outcome: "released",
+    });
+    expect(patchBody).toMatchObject({
+      reserved_micro_usd: 0,
+      spent_micro_usd: 100_000,
+    });
+
+    delete process.env.SUPABASE_URL;
+    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   });
 });

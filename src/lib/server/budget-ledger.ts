@@ -155,7 +155,7 @@ export async function settleOrReleaseDailyBudget(params: {
       ? params.reservedMicroUsd
       : Math.max(0, params.reservedMicroUsd - spentDelta);
 
-  await fetch(
+  const patchRes = await fetch(
     `${url}/rest/v1/budget_ledger?utc_day=eq.${encodeURIComponent(params.utcDay)}`,
     {
       method: "PATCH",
@@ -172,4 +172,9 @@ export async function settleOrReleaseDailyBudget(params: {
       cache: "no-store",
     }
   );
+  if (!patchRes.ok) {
+    throw new Error(
+      `Postgres budget_ledger settle/release failed with HTTP ${patchRes.status}`
+    );
+  }
 }
