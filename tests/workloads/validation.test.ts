@@ -366,6 +366,69 @@ describe("Phase A security, validation, trusted IP, and leads rate limits", () =
     expect(serializedProj).not.toContain("secret raw prompt");
   });
 
+  it("ignores tampered client totals and precomputed report payloads in POST /api/reports", async () => {
+    const res = await postReports(
+      new Request("http://localhost/api/reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-vercel-forwarded-for": "198.51.100.22",
+        },
+        body: JSON.stringify({
+          workloads: [
+            {
+              ...VALID_WORKLOAD,
+              currentMonthlyUsd: 999_999,
+              finalMonthlyUsd: 0.01,
+              monthlySavingsUsd: 999_998.99,
+            },
+          ],
+          assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
+          currentMonthlyUsd: 999_999,
+          finalMonthlyUsd: 0.01,
+          monthlySavingsUsd: 999_998.99,
+          annualSavingsUsd: 11_999_987.88,
+          totals: {
+            display: {
+              currentMonthlyUsd: "$999,999.00",
+              finalMonthlyUsd: "$0.01",
+              monthlySavingsUsd: "$999,998.99",
+            },
+          },
+          report: {
+            totals: {
+              currentMonthlyMicroUsd: "999999000000",
+              finalMonthlyMicroUsd: "10000",
+            },
+          },
+        }),
+      })
+    );
+    expect(res.status).toBe(201);
+    const body = (await res.json()) as {
+      reportId: string;
+      runDate: string;
+      report: SerializedEngineReport;
+    };
+
+    const catalog = await loadVerifiedCatalog();
+    const expected = computeReport(
+      catalog.models,
+      toEngineWorkloads([VALID_WORKLOAD]),
+      buildEngineAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS),
+      body.runDate
+    );
+
+    const recomputedFromApi = deserializeEngineReport(body.report);
+    expect(recomputedFromApi.totals).toEqual(expected.totals);
+
+    const storedRow = savedReports.get(body.reportId)!;
+    const storedReport = deserializeEngineReport(storedRow.engine_result.report);
+    expect(storedReport.totals).toEqual(expected.totals);
+    expect(JSON.stringify(storedRow)).not.toContain("999999");
+    expect(JSON.stringify(storedRow)).not.toContain("$0.01");
+  });
+
   it("/api/leads enforces per-email (3/hour), per-report limits, daily send cap, and retries when previous email_status was failed", async () => {
     const saveRes = await postReports(
       new Request("http://localhost/api/reports", {
