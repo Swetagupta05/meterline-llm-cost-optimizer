@@ -372,6 +372,10 @@ export function AssumptionsPanel({
           </p>
         </div>
       </div>
+
+      <p className="mt-4 rounded-lg border border-slate-800 bg-slate-950/50 px-3.5 py-2.5 text-xs text-slate-300">
+        <strong>Modeling limitation:</strong> cache writes are charged on the full repeated prefix, so expansion savings are understated.
+      </p>
     </section>
   );
 }

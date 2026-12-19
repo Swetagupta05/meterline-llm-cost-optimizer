@@ -175,6 +175,11 @@ describe("AssumptionsPanel & ResultsDashboard rendering", () => {
 
     expect(screen.getAllByText(/^estimate$/i).length).toBeGreaterThanOrEqual(5);
     expect(screen.getByText(/Meterline assumption \(fixed\)/i)).toBeTruthy();
+    expect(
+      screen.getByText(
+        /cache writes are charged on the full repeated prefix, so expansion savings are understated/i
+      )
+    ).toBeTruthy();
 
     const fixedInput = screen.getByLabelText(
       /Committed-Capacity Discount/i

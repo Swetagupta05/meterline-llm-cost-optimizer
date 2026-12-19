@@ -131,6 +131,11 @@ describe("/report/[id] public report page & LeadCaptureForm UI", () => {
     expect(
       screen.getByText(/estimate based on model tier, not a quality benchmark\./i)
     ).toBeTruthy();
+    expect(
+      screen.getByText(
+        /cache writes are charged on the full repeated prefix, so expansion savings are understated/i
+      )
+    ).toBeTruthy();
     expect(screen.getByTestId("kpi-final-monthly").textContent).toContain(
       report.totals.display.finalMonthlyUsd
     );
