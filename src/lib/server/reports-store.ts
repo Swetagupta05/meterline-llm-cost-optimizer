@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { ResolvedEngineAssumptions } from "@/lib/engine/assumptions";
-import type { EngineReport } from "@/lib/engine/types";
+import type { EngineReport, WorkloadDisplaySummary } from "@/lib/engine/types";
 import type { VerifiedCatalogEntry } from "@/lib/pricing/verified-schema";
 import {
   deserializeEngineReport,
@@ -180,6 +180,40 @@ export function buildSnapshotInsertRow(params: {
   };
 }
 
+function allowlistAssumptions(
+  raw: ResolvedEngineAssumptions
+): ResolvedEngineAssumptions {
+  return {
+    routingEasySharePct: Number(raw.routingEasySharePct),
+    cacheReadHitPct: Number(raw.cacheReadHitPct),
+    cacheWritePct: Number(raw.cacheWritePct),
+    commitmentDiscountPct: Number(raw.commitmentDiscountPct),
+    lowTrafficMinRequests: Number(raw.lowTrafficMinRequests),
+    lowTrafficMinPrefixTokens: Number(raw.lowTrafficMinPrefixTokens),
+    metadata: (raw.metadata ?? []).map((m) => ({
+      key: String(m.key),
+      value: Number(m.value),
+      category:
+        m.category === "Meterline assumption (fixed)"
+          ? "Meterline assumption (fixed)"
+          : "estimate",
+      label: String(m.label),
+      rationale: String(m.rationale),
+    })),
+  };
+}
+
+function allowlistDisplay(d: WorkloadDisplaySummary): WorkloadDisplaySummary {
+  return {
+    currentMonthlyUsd: String(d.currentMonthlyUsd),
+    independentOptimizedMonthlyUsd: String(d.independentOptimizedMonthlyUsd),
+    finalMonthlyUsd: String(d.finalMonthlyUsd),
+    monthlySavingsUsd: String(d.monthlySavingsUsd),
+    annualSavingsUsd: String(d.annualSavingsUsd),
+    savingsPct: String(d.savingsPct),
+  };
+}
+
 /**
  * Projects a raw DB snapshot strictly through an explicit allowlist,
  * regenerating generic labels so even corrupted/legacy records cannot leak free text or PII.
@@ -187,7 +221,7 @@ export function buildSnapshotInsertRow(params: {
 export function projectPublicReport(
   row: ReportSnapshotRecord
 ): PublicReportProjection {
-  const hydratedReport = deserializeEngineReport(row.engine_result.report);
+  const rawReport = deserializeEngineReport(row.engine_result.report);
 
   const allowlistedWorkloads: SanitizedWorkloadSnapshot[] = (
     row.sanitized_workloads ?? []
@@ -219,6 +253,144 @@ export function projectPublicReport(
     };
   });
 
+  const labelByWorkloadId = new Map(
+    allowlistedWorkloads.map((w) => [w.id, w.label])
+  );
+
+  const allowlistedAssumptions = allowlistAssumptions(
+    row.engine_result.assumptions
+  );
+
+  const allowlistedReport: EngineReport = {
+    runDate: String(rawReport.runDate),
+    status: rawReport.status,
+    assumptions: allowlistAssumptions(rawReport.assumptions),
+    pricingCheckedAtDates: Object.fromEntries(
+      Object.entries(rawReport.pricingCheckedAtDates ?? {}).map(([k, v]) => [
+        String(k),
+        String(v),
+      ])
+    ),
+    oldestPricingCheckedAt:
+      rawReport.oldestPricingCheckedAt === null
+        ? null
+        : String(rawReport.oldestPricingCheckedAt),
+    newestPricingCheckedAt:
+      rawReport.newestPricingCheckedAt === null
+        ? null
+        : String(rawReport.newestPricingCheckedAt),
+    pricingMayHaveChanged: Boolean(rawReport.pricingMayHaveChanged),
+    expiredPricingModels: (rawReport.expiredPricingModels ?? []).map((e) => ({
+      modelId: String(e.modelId),
+      validUntil: String(e.validUntil),
+      expiredFields: [...e.expiredFields],
+      sourceUrl: String(e.sourceUrl),
+    })),
+    workloads: (rawReport.workloads ?? []).map((w, idx) => {
+      const id = `workload_${idx + 1}`;
+      const genericLabel =
+        labelByWorkloadId.get(id) ??
+        allowlistedWorkloads[idx]?.label ??
+        `Workload ${idx + 1}`;
+      return {
+        id,
+        label: genericLabel,
+        status: w.status,
+        currentModelId: String(w.currentModelId),
+        recommendedPrimaryModelId:
+          w.recommendedPrimaryModelId === null
+            ? null
+            : String(w.recommendedPrimaryModelId),
+        recommendedRoutedModelId:
+          w.recommendedRoutedModelId === null
+            ? null
+            : String(w.recommendedRoutedModelId),
+        listReferenceMicroUsd: w.listReferenceMicroUsd,
+        currentMonthlyMicroUsd: w.currentMonthlyMicroUsd,
+        afterRoutingMicroUsd: w.afterRoutingMicroUsd,
+        afterDowngradeMicroUsd: w.afterDowngradeMicroUsd,
+        afterCachingMicroUsd: w.afterCachingMicroUsd,
+        afterBatchMicroUsd: w.afterBatchMicroUsd,
+        independentOptimizedMonthlyMicroUsd:
+          w.independentOptimizedMonthlyMicroUsd,
+        finalMonthlyMicroUsd: w.finalMonthlyMicroUsd,
+        monthlySavingsMicroUsd: w.monthlySavingsMicroUsd,
+        annualSavingsMicroUsd: w.annualSavingsMicroUsd,
+        leversMicroUsd: {
+          routing: w.leversMicroUsd.routing,
+          downgrade: w.leversMicroUsd.downgrade,
+          caching: w.leversMicroUsd.caching,
+          batch: w.leversMicroUsd.batch,
+          meterline20Pct: w.leversMicroUsd.meterline20Pct,
+        },
+        display: allowlistDisplay(w.display),
+        excludedModels: (w.excludedModels ?? []).map((ex) => ({
+          modelId: String(ex.modelId),
+          reasonCode: ex.reasonCode,
+          detail: String(ex.detail),
+        })),
+        excludedReasons: Object.fromEntries(
+          Object.entries(w.excludedReasons ?? {}).map(([k, v]) => [
+            String(k),
+            v,
+          ])
+        ),
+        notices: [...(w.notices ?? [])],
+        qualifiedAlternatives: (w.qualifiedAlternatives ?? []).map((alt) => ({
+          modelId: String(alt.modelId),
+          hostProvider: String(alt.hostProvider),
+          creator: String(alt.creator),
+          ...(alt.tierSlot !== undefined
+            ? { tierSlot: String(alt.tierSlot) }
+            : {}),
+          qualityTier: alt.qualityTier,
+          verificationStatus:
+            alt.verificationStatus === "verified" ? "verified" : "unverified",
+          primaryMonthlyMicroUsd: alt.primaryMonthlyMicroUsd,
+          displayPrimaryMonthlyUsd: String(alt.displayPrimaryMonthlyUsd),
+        })),
+        reasons: (w.reasons ?? []).map((r) => String(r)),
+      };
+    }),
+    totals: {
+      listReferenceMicroUsd: rawReport.totals.listReferenceMicroUsd,
+      currentMonthlyMicroUsd: rawReport.totals.currentMonthlyMicroUsd,
+      afterRoutingMicroUsd: rawReport.totals.afterRoutingMicroUsd,
+      afterDowngradeMicroUsd: rawReport.totals.afterDowngradeMicroUsd,
+      afterCachingMicroUsd: rawReport.totals.afterCachingMicroUsd,
+      afterBatchMicroUsd: rawReport.totals.afterBatchMicroUsd,
+      independentOptimizedMonthlyMicroUsd:
+        rawReport.totals.independentOptimizedMonthlyMicroUsd,
+      finalMonthlyMicroUsd: rawReport.totals.finalMonthlyMicroUsd,
+      monthlySavingsMicroUsd: rawReport.totals.monthlySavingsMicroUsd,
+      annualSavingsMicroUsd: rawReport.totals.annualSavingsMicroUsd,
+      leversMicroUsd: {
+        routing: rawReport.totals.leversMicroUsd.routing,
+        downgrade: rawReport.totals.leversMicroUsd.downgrade,
+        caching: rawReport.totals.leversMicroUsd.caching,
+        batch: rawReport.totals.leversMicroUsd.batch,
+        meterline20Pct: rawReport.totals.leversMicroUsd.meterline20Pct,
+      },
+      display: allowlistDisplay(rawReport.totals.display),
+    },
+    excludedModels: (rawReport.excludedModels ?? []).map((ex, idx) => {
+      const matched = allowlistedWorkloads.find(
+        (w, wIdx) =>
+          ex.workloadLabel === w.label ||
+          ex.workloadLabel.startsWith(`Workload ${wIdx + 1}`)
+      );
+      return {
+        modelId: String(ex.modelId),
+        reasonCode: ex.reasonCode,
+        detail: String(ex.detail),
+        workloadLabel:
+          matched?.label ??
+          allowlistedWorkloads[0]?.label ??
+          `Workload ${idx + 1}`,
+      };
+    }),
+  };
+
   const allowlistedSources: StoredSourceReference[] = (
     row.source_references ?? []
   ).map((s) => ({
@@ -232,16 +404,16 @@ export function projectPublicReport(
   }));
 
   return {
-    id: row.id,
-    createdAt: row.created_at,
-    catalogVersion: row.catalog_version,
-    catalogHash: row.engine_result.catalogHash,
-    engineVersion: row.engine_result.engineVersion,
-    pricingCheckedAt: row.pricing_checked_at,
-    runDate: row.engine_result.runDate,
+    id: String(row.id),
+    createdAt: String(row.created_at),
+    catalogVersion: String(row.catalog_version),
+    catalogHash: String(row.engine_result.catalogHash),
+    engineVersion: String(row.engine_result.engineVersion),
+    pricingCheckedAt: String(row.pricing_checked_at),
+    runDate: String(row.engine_result.runDate),
     sanitizedWorkloads: allowlistedWorkloads,
-    assumptions: row.engine_result.assumptions,
-    report: hydratedReport,
+    assumptions: allowlistedAssumptions,
+    report: allowlistedReport,
     sourceReferences: allowlistedSources,
   };
 }

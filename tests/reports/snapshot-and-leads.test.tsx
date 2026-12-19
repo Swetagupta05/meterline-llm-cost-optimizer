@@ -15,6 +15,7 @@ import {
   setReportsStoreForTests,
   type ReportSnapshotRecord,
 } from "@/lib/server/reports-store";
+import { serializeEngineReport } from "@/lib/workloads/serialize";
 import {
   buildEngineAssumptions,
   DEFAULT_EDITABLE_ASSUMPTIONS,
@@ -143,6 +144,286 @@ describe("/report/[id] public report page & LeadCaptureForm UI", () => {
     // Zero leaked PII
     expect(document.body.textContent).not.toContain("vip@secret-enterprise.com");
     expect(document.body.textContent).not.toContain("SecretEnterpriseInc");
+  });
+
+  it("scans the serialized public projection and rejects any key or label outside the strict allowlist", async () => {
+    const catalog = await loadVerifiedCatalog();
+    const workload: ManualWorkloadFormValues = {
+      offeringId: "anthropic::claude-opus-5-5",
+      taskType: "rag_qa",
+      qualityRequirement: "good_enough",
+      requestsPerMonth: 100_000,
+      avgInputTokens: 2_000,
+      avgOutputTokens: 500,
+      repeatedPrefixPct: 50,
+      batchEligiblePct: 25,
+      requiresToolCalling: true,
+      requiresStrictJson: true,
+      existingCacheHitPct: 0,
+      existingBatchPct: 0,
+    };
+    const report = computeReport(
+      catalog.models,
+      toEngineWorkloads([workload]),
+      buildEngineAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS),
+      "2026-12-18"
+    );
+    const baseRow: ReportSnapshotRecord = {
+      ...buildSnapshotInsertRow({
+        catalog: catalog.models,
+        sanitizedWorkloads: buildSanitizedWorkloadSnapshots([workload]),
+        report,
+        runDate: "2026-12-18",
+      }),
+      created_at: "2026-12-18T12:00:00.000Z",
+    };
+
+    const poisonedRow = {
+      ...baseRow,
+      email: "leak@example.com",
+      freeTextDescription: "LEAKED_FREE_TEXT",
+      sanitized_workloads: [
+        {
+          ...baseRow.sanitized_workloads[0]!,
+          label: "LEAKED_CUSTOM_LABEL",
+          userDescription: "LEAKED_DESC",
+        },
+      ],
+      source_references: [
+        {
+          ...baseRow.source_references[0]!,
+          internalSecretNote: "LEAKED_SOURCE_KEY",
+        },
+      ],
+      engine_result: {
+        ...baseRow.engine_result,
+        extraEnvelopeKey: "LEAKED_ENV_KEY",
+        assumptions: {
+          ...baseRow.engine_result.assumptions,
+          injectedAssumptionKey: "LEAKED_ASSUMPTION",
+          metadata: baseRow.engine_result.assumptions.metadata.map((m) => ({
+            ...m,
+            injectedMetaKey: "LEAKED_META",
+          })),
+        },
+        report: {
+          ...baseRow.engine_result.report,
+          injectedReportKey: "LEAKED_REPORT_KEY",
+          workloads: baseRow.engine_result.report.workloads.map((w) => ({
+            ...w,
+            label: "LEAKED_ENGINE_LABEL",
+            freeTextLabel: "LEAKED_ENGINE_FREE_TEXT",
+          })),
+          totals: {
+            ...baseRow.engine_result.report.totals,
+            injectedTotalKey: "LEAKED_TOTAL",
+          },
+        },
+      },
+    };
+
+    setReportsStoreForTests({
+      async insertReport() {
+        return baseRow;
+      },
+      async getReportById(id) {
+        return id === baseRow.id
+          ? (poisonedRow as unknown as ReportSnapshotRecord)
+          : null;
+      },
+    });
+
+    const projection = await getPublicReportById(baseRow.id);
+    expect(projection).not.toBeNull();
+
+    const serialized = {
+      ...projection!,
+      report: serializeEngineReport(projection!.report),
+    };
+    const serializedJson = JSON.stringify(serialized);
+
+    // Zero private text or custom labels survive anywhere
+    expect(serializedJson).not.toContain("LEAKED_");
+    expect(serializedJson).not.toContain("leak@example.com");
+    expect(serialized.sanitizedWorkloads[0]?.label).toBe("Workload 1 — RAG / Document Q&A");
+    expect(serialized.report.workloads[0]?.label).toBe("Workload 1 — RAG / Document Q&A");
+
+    // Exhaustive recursive key allowlist scan across the entire serialized projection
+    const allowedKeysByPath = {
+      root: new Set([
+        "id",
+        "createdAt",
+        "catalogVersion",
+        "catalogHash",
+        "engineVersion",
+        "pricingCheckedAt",
+        "runDate",
+        "sanitizedWorkloads",
+        "assumptions",
+        "report",
+        "sourceReferences",
+      ]),
+      sanitizedWorkload: new Set([
+        "id",
+        "label",
+        "taskType",
+        "offeringId",
+        "qualityRequirement",
+        "requestsPerMonth",
+        "avgInputTokens",
+        "avgOutputTokens",
+        "repeatedPrefixPct",
+        "batchEligiblePct",
+        "requiresToolCalling",
+        "requiresStrictJson",
+        "existingCacheHitPct",
+        "existingBatchPct",
+      ]),
+      assumptions: new Set([
+        "routingEasySharePct",
+        "cacheReadHitPct",
+        "cacheWritePct",
+        "commitmentDiscountPct",
+        "lowTrafficMinRequests",
+        "lowTrafficMinPrefixTokens",
+        "metadata",
+      ]),
+      assumptionMeta: new Set(["key", "value", "category", "label", "rationale"]),
+      sourceRef: new Set([
+        "modelId",
+        "creator",
+        "hostProvider",
+        "sourceUrl",
+        "checkedAt",
+        "verificationStatus",
+      ]),
+      report: new Set([
+        "runDate",
+        "status",
+        "assumptions",
+        "pricingCheckedAtDates",
+        "oldestPricingCheckedAt",
+        "newestPricingCheckedAt",
+        "pricingMayHaveChanged",
+        "expiredPricingModels",
+        "workloads",
+        "totals",
+        "excludedModels",
+      ]),
+      reportWorkload: new Set([
+        "id",
+        "label",
+        "status",
+        "currentModelId",
+        "recommendedPrimaryModelId",
+        "recommendedRoutedModelId",
+        "listReferenceMicroUsd",
+        "currentMonthlyMicroUsd",
+        "afterRoutingMicroUsd",
+        "afterDowngradeMicroUsd",
+        "afterCachingMicroUsd",
+        "afterBatchMicroUsd",
+        "independentOptimizedMonthlyMicroUsd",
+        "finalMonthlyMicroUsd",
+        "monthlySavingsMicroUsd",
+        "annualSavingsMicroUsd",
+        "leversMicroUsd",
+        "display",
+        "excludedModels",
+        "excludedReasons",
+        "notices",
+        "qualifiedAlternatives",
+        "reasons",
+      ]),
+      totals: new Set([
+        "listReferenceMicroUsd",
+        "currentMonthlyMicroUsd",
+        "afterRoutingMicroUsd",
+        "afterDowngradeMicroUsd",
+        "afterCachingMicroUsd",
+        "afterBatchMicroUsd",
+        "independentOptimizedMonthlyMicroUsd",
+        "finalMonthlyMicroUsd",
+        "monthlySavingsMicroUsd",
+        "annualSavingsMicroUsd",
+        "leversMicroUsd",
+        "display",
+      ]),
+      levers: new Set([
+        "routing",
+        "downgrade",
+        "caching",
+        "batch",
+        "meterline20Pct",
+      ]),
+      display: new Set([
+        "currentMonthlyUsd",
+        "independentOptimizedMonthlyUsd",
+        "finalMonthlyUsd",
+        "monthlySavingsUsd",
+        "annualSavingsUsd",
+        "savingsPct",
+      ]),
+      alt: new Set([
+        "modelId",
+        "hostProvider",
+        "creator",
+        "tierSlot",
+        "qualityTier",
+        "verificationStatus",
+        "primaryMonthlyMicroUsd",
+        "displayPrimaryMonthlyUsd",
+      ]),
+      excluded: new Set(["modelId", "reasonCode", "detail", "workloadLabel"]),
+      expired: new Set(["modelId", "validUntil", "expiredFields", "sourceUrl"]),
+    };
+
+    const assertKeysAllowed = (
+      obj: Record<string, unknown>,
+      allowed: Set<string>,
+      label: string
+    ) => {
+      for (const k of Object.keys(obj)) {
+        expect(allowed.has(k), `Unexpected key "${k}" in ${label}`).toBe(true);
+      }
+    };
+
+    assertKeysAllowed(serialized, allowedKeysByPath.root, "root");
+    for (const w of serialized.sanitizedWorkloads) {
+      assertKeysAllowed(w as unknown as Record<string, unknown>, allowedKeysByPath.sanitizedWorkload, "sanitizedWorkload");
+    }
+    assertKeysAllowed(serialized.assumptions as unknown as Record<string, unknown>, allowedKeysByPath.assumptions, "assumptions");
+    for (const m of serialized.assumptions.metadata) {
+      assertKeysAllowed(m as unknown as Record<string, unknown>, allowedKeysByPath.assumptionMeta, "assumptionMeta");
+    }
+    for (const s of serialized.sourceReferences) {
+      assertKeysAllowed(s as unknown as Record<string, unknown>, allowedKeysByPath.sourceRef, "sourceRef");
+    }
+    assertKeysAllowed(serialized.report as unknown as Record<string, unknown>, allowedKeysByPath.report, "report");
+    assertKeysAllowed(serialized.report.assumptions as unknown as Record<string, unknown>, allowedKeysByPath.assumptions, "report.assumptions");
+    for (const m of serialized.report.assumptions.metadata) {
+      assertKeysAllowed(m as unknown as Record<string, unknown>, allowedKeysByPath.assumptionMeta, "report.assumptions.metadata");
+    }
+    assertKeysAllowed(serialized.report.totals as unknown as Record<string, unknown>, allowedKeysByPath.totals, "report.totals");
+    assertKeysAllowed(serialized.report.totals.leversMicroUsd as unknown as Record<string, unknown>, allowedKeysByPath.levers, "report.totals.leversMicroUsd");
+    assertKeysAllowed(serialized.report.totals.display as unknown as Record<string, unknown>, allowedKeysByPath.display, "report.totals.display");
+    for (const w of serialized.report.workloads) {
+      assertKeysAllowed(w as unknown as Record<string, unknown>, allowedKeysByPath.reportWorkload, "report.workload");
+      assertKeysAllowed(w.leversMicroUsd as unknown as Record<string, unknown>, allowedKeysByPath.levers, "report.workload.levers");
+      assertKeysAllowed(w.display as unknown as Record<string, unknown>, allowedKeysByPath.display, "report.workload.display");
+      for (const alt of w.qualifiedAlternatives) {
+        assertKeysAllowed(alt as unknown as Record<string, unknown>, allowedKeysByPath.alt, "report.workload.alt");
+      }
+      for (const ex of w.excludedModels) {
+        assertKeysAllowed(ex as unknown as Record<string, unknown>, allowedKeysByPath.excluded, "report.workload.excluded");
+      }
+    }
+    for (const ex of serialized.report.excludedModels) {
+      assertKeysAllowed(ex as unknown as Record<string, unknown>, allowedKeysByPath.excluded, "report.excludedModels");
+    }
+    for (const exp of serialized.report.expiredPricingModels) {
+      assertKeysAllowed(exp as unknown as Record<string, unknown>, allowedKeysByPath.expired, "report.expiredPricingModels");
+    }
   });
 
   it("LeadCaptureForm blocks unchecked consent and shows an honest failure message when Resend email delivery fails", async () => {
