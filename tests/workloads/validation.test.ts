@@ -597,4 +597,37 @@ describe("Phase A security, validation, trusted IP, and leads rate limits", () =
     ).toContain("hourly cache storage fee");
     expect(await getPublicReportById("not-a-uuid")).toBeNull();
   });
+
+  it("rejects workloads where batchEligiblePct < existingBatchPct without silent correction", () => {
+    const schema = createCalculateReportSchema(new Set([VALID_WORKLOAD.offeringId]));
+    const invalid = schema.safeParse({
+      workloads: [
+        {
+          ...VALID_WORKLOAD,
+          batchEligiblePct: 20,
+          existingBatchPct: 60,
+        },
+      ],
+      assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
+    });
+    expect(invalid.success).toBe(false);
+    if (!invalid.success) {
+      const batchIssue = invalid.error.issues.find(
+        (i) => i.path.join(".") === "workloads.0.batchEligiblePct"
+      );
+      expect(batchIssue?.message).toMatch(/cannot be lower than existing batch usage/i);
+    }
+
+    const equal = schema.safeParse({
+      workloads: [
+        {
+          ...VALID_WORKLOAD,
+          batchEligiblePct: 60,
+          existingBatchPct: 60,
+        },
+      ],
+      assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
+    });
+    expect(equal.success).toBe(true);
+  });
 });

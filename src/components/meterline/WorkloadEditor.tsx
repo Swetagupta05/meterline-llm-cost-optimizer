@@ -166,6 +166,10 @@ export function WorkloadEditor({
           const errBatchPct = errors[`${prefix}.batchEligiblePct`];
           const errExistCache = errors[`${prefix}.existingCacheHitPct`];
           const errExistBatch = errors[`${prefix}.existingBatchPct`];
+          const batchBelowExisting =
+            Number.isFinite(workload.batchEligiblePct) &&
+            Number.isFinite(workload.existingBatchPct) &&
+            workload.batchEligiblePct < workload.existingBatchPct;
 
           return (
             <section
@@ -531,9 +535,9 @@ export function WorkloadEditor({
                           ? ""
                           : workload.batchEligiblePct
                       }
-                      aria-invalid={Boolean(errBatchPct)}
+                      aria-invalid={Boolean(errBatchPct || batchBelowExisting)}
                       aria-describedby={
-                        errBatchPct
+                        errBatchPct || batchBelowExisting
                           ? `w-${index}-batchEligiblePct-error`
                           : undefined
                       }
@@ -547,13 +551,31 @@ export function WorkloadEditor({
                       className="min-h-[44px] w-20 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-sm text-white"
                     />
                   </div>
-                  {errBatchPct ? (
-                    <p
+                  {errBatchPct || batchBelowExisting ? (
+                    <div
                       id={`w-${index}-batchEligiblePct-error`}
-                      className="mt-1 text-xs text-rose-300"
+                      className="mt-1.5 space-y-1.5 text-xs text-rose-300"
                     >
-                      {errBatchPct}
-                    </p>
+                      <p>
+                        {errBatchPct ??
+                          `Batch-eligible share (${workload.batchEligiblePct}%) cannot be lower than existing batch usage (${workload.existingBatchPct}%). Fix either field or raise batch-eligible share to match.`}
+                      </p>
+                      {batchBelowExisting ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateWorkload(
+                              index,
+                              "batchEligiblePct",
+                              workload.existingBatchPct
+                            )
+                          }
+                          className="min-h-[36px] rounded border border-amber-400/60 bg-amber-950/50 px-2.5 py-1 text-xs font-medium text-amber-100 hover:bg-amber-900/60"
+                        >
+                          Raise batch-eligible share to {workload.existingBatchPct}%
+                        </button>
+                      ) : null}
+                    </div>
                   ) : null}
                 </div>
               </div>

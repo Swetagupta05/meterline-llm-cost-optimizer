@@ -109,7 +109,20 @@ export const ManualWorkloadSchema = z.object({
     .finite()
     .min(0, "Existing batch % must be between 0 and 100.")
     .max(100, "Existing batch % must be between 0 and 100."),
-});
+})
+  .superRefine((val, ctx) => {
+    if (
+      Number.isFinite(val.batchEligiblePct) &&
+      Number.isFinite(val.existingBatchPct) &&
+      val.batchEligiblePct < val.existingBatchPct
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Batch-eligible share (${val.batchEligiblePct}%) cannot be lower than existing batch usage (${val.existingBatchPct}%). Adjust manually or raise batch-eligible share to ${val.existingBatchPct}%.`,
+        path: ["batchEligiblePct"],
+      });
+    }
+  });
 
 export type ManualWorkloadFormValues = z.infer<typeof ManualWorkloadSchema>;
 

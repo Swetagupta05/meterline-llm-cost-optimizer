@@ -95,6 +95,44 @@ describe("Manual onboarding form validation & max workloads", () => {
     );
     expect(screen.queryByText(/Cost Optimization Report/i)).toBeNull();
   });
+
+  it("blocks batchEligiblePct < existingBatchPct without silent correction and lets user accept raising it", async () => {
+    render(<MeterlineWorkspace catalog={CATALOG} initialRunDate="2026-12-18" />);
+
+    const reqInput = document.getElementById("w-0-requests") as HTMLInputElement;
+    const inInput = document.getElementById("w-0-avgInputTokens") as HTMLInputElement;
+    const outInput = document.getElementById("w-0-avgOutputTokens") as HTMLInputElement;
+    const batchInput = document.getElementById("w-0-batchEligiblePct") as HTMLInputElement;
+    const existBatchInput = document.getElementById("w-0-existingBatchPct") as HTMLInputElement;
+
+    fireEvent.change(reqInput, { target: { value: "50000" } });
+    fireEvent.change(inInput, { target: { value: "1000" } });
+    fireEvent.change(outInput, { target: { value: "300" } });
+    fireEvent.change(existBatchInput, { target: { value: "60" } });
+    fireEvent.change(batchInput, { target: { value: "20" } });
+
+    // No silent correction before user action
+    expect(batchInput.value).toBe("20");
+
+    fireEvent.click(screen.getByRole("button", { name: /Calculate Savings/i }));
+    await waitFor(() => {
+      expect(screen.getByRole("alert").textContent).toMatch(
+        /cannot be lower than existing batch usage/i
+      );
+    });
+    expect(screen.queryByText("Cost Optimization Report")).toBeNull();
+
+    // User clicks explicit accept button to raise batchEligiblePct to 60%
+    fireEvent.click(
+      screen.getByRole("button", { name: /Raise batch-eligible share to 60%/i })
+    );
+    expect(batchInput.value).toBe("60");
+
+    fireEvent.click(screen.getByRole("button", { name: /Calculate Savings/i }));
+    await waitFor(() => {
+      expect(screen.getByText("Cost Optimization Report")).toBeTruthy();
+    });
+  });
 });
 
 describe("AssumptionsPanel & ResultsDashboard rendering", () => {
