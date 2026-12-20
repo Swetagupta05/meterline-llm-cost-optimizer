@@ -24,7 +24,7 @@
    - `intake_submitted` (`status: success | fallback | rate_limited | budget_cap`)
    - `report_created` (`workloadCount`, `savingsBand`, `source: ai_assisted | manual`)
    - `report_viewed_public` (`isUniqueSession`)
-   - `lead_submitted` (`purpose: save_report | book_consultation`, `savingsBand`)
+   - `lead_submitted` (`purpose: save_report | book_consultation`, `savingsBand` — price-drop alerts reuse `save_report` cleanly against DB constraints)
 
 ---
 
@@ -32,4 +32,5 @@
 - If **Intake -> Confirmed Report Completion drops below `15%`** (users bounce during onboarding), simplify default presets / pre-filled industry templates instead of adding more form fields.
 - If **`Report -> Email/Consultation` stays below `3%`** across `>= 100` high-savings (`>$1,000/mo`) reports, our recommendations or provenance aren't credible enough—shift priority to deeper evidence cards and live spot-check comparisons.
 
-`TODO(user): Confirm instrumentation plan once /api/reports and /api/leads are implemented on Day 5.`
+## Current Instrumentation Status
+- Core funnel endpoints (`/api/intake`, `/api/reports`, `/api/leads`, `GET /report/[id]`) are implemented in Next.js App Router and store sanitized snapshots/leads in Postgres migrations `0003`–`0005`. Post-deployment warehouse/analytics event forwarding remains planned outside the P0 MVP.

@@ -2,11 +2,11 @@
 
 **Test runner:** `npm test` (`vitest run`)  
 **Minimum assignment requirement:** >= 8 automated tests (>= 5 cost engine including non-double-counting; >= 2 LLM intake validation).  
-**Current implemented tests:** **66 passing** (`0` skipped).
+**Current implemented tests:** **15 test files, 94 automated tests passing** (`0` skipped).
 
 ---
 
-## Real Engine & Feature Suites
+## Real Engine, Security, Integration & UI Suites
 
 | File | Scope | Count | Category | How to Run |
 |---|---|---|---|---|
@@ -17,11 +17,13 @@
 | `tests/catalog/import-cli.test.ts` | Outage CLI snapshot preservation (`live` & `verified`), missing/empty/corrupt file handling | 4 | Catalogue CLI | `npx vitest run tests/catalog/import-cli.test.ts` |
 | `tests/pricing/verified-catalog.test.ts` | Validates `data/pricing/verified-catalog.json` (`v2.0` tri-state), fails on duplicate JSON keys/IDs, rejects missing `sourceUrl`/`checkedAt`, verifies Gemini `cacheWrite` (`1.0x`), `validUntilAppliesTo`, `shortContextMaxInputTokens`, and `cacheStorageUsdPer1mPerHour` | 6 | Verified pricing | `npx vitest run tests/pricing/verified-catalog.test.ts` |
 | `tests/scripts/check-todos.test.ts` | Tests `scripts/check-todos.mjs` directory/doc filtering and marker decrement | 1 | Tooling CLI | `npx vitest run tests/scripts/check-todos.test.ts` |
-| `tests/engine/invariants.test.ts` *(Real Engine)* | Executes `computeReport()` across all 16 fixture scenarios, requirement-based gating codes, `long_context_pricing_unverified`, `validUntilAppliesTo` expiry, low-traffic cache rule, parameter sensitivity, 3 existing-cache/batch boundary scenarios (above/equal/below), and **100 single-workload (2 seeds × 50) + 25 multi-workload differential fuzz checks** vs. `scripts/reference-calc.ts` | 7 | **Real Engine** | `npx vitest run tests/engine/invariants.test.ts` |
-| `tests/workloads/validation.test.ts` | Client/server Zod parity (0 requests/tokens, >5 workloads), trusted `x-vercel-forwarded-for` + shared fallback bucket + missing `IP_HASH_SALT`, `/api/calculate` fail-open vs. `/api/reports` fail-closed, allowlist projection, `/api/leads` email/report/daily limits & failed-email retry, `/api/health` booleans-only | 8 | Security, API & snapshots | `npx vitest run tests/workloads/validation.test.ts` |
-| `tests/ui/onboarding-and-results.test.tsx` | UI zero-request/token validation + max-5 cap, live client Zod validation on `AssumptionsPanel`, `pricingMayHaveChanged`, exclusion reason rendering, local-only E2E compute (network down), and required public-share acknowledgment checkbox | 4 | React jsdom UI + E2E | `npx vitest run tests/ui/onboarding-and-results.test.tsx` |
-| `tests/reports/snapshot-and-leads.test.tsx` | `/report/[id]` `404` on invalid/unknown UUID, snapshot immutability when defaults change + PII allowlist enforcement, and `LeadCaptureForm` honest failure state when email fails | 3 | Public report & Lead UI | `npx vitest run tests/reports/snapshot-and-leads.test.tsx` |
-| `tests/intake/intake.test.ts` | `/api/intake` valid extraction, malformed JSON fallback, unknown/unambiguous catalog ID reconciliation, out-of-range & `.strict()` extra-key rejection, XML prompt-injection isolation, 12s timeout fallback, `$5/day` budget exhaustion skipping OpenRouter, fail-closed `429`/`503` rate limit, and raw-description non-logging | 10 | AI Intake security & API | `npx vitest run tests/intake/intake.test.ts` |
+| `tests/engine/invariants.test.ts` *(Real Engine)* | Executes `computeReport()` across all 16 fixture scenarios (including non-double-counting & cache/batch interaction), requirement-based gating codes, `long_context_pricing_unverified`, `validUntilAppliesTo` expiry, low-traffic cache rule, parameter sensitivity, zero-output/sub-cent/equal-cost/more-expensive/incomplete-metadata invariants, 3 existing-cache/batch boundary scenarios, and **100 single-workload (2 seeds × 50) + 25 multi-workload differential fuzz checks** vs. `scripts/reference-calc.ts` | 8 | **Real Engine** | `npx vitest run tests/engine/invariants.test.ts` |
+| `tests/workloads/validation.test.ts` | Client/server Zod parity (0 requests/tokens, >5 workloads), trusted `x-vercel-forwarded-for` + shared fallback bucket + missing `IP_HASH_SALT`, `415` Content-Type & bounded `inMemoryBuckets`, `resolveSafeAppOrigin`, `/api/calculate` fail-open vs. `/api/reports` fail-closed + tampered-total ignore, allowlist projection, `/api/leads` email/report/daily limits & failed-email retry, `/api/health` readiness states | 10 | Security, API & snapshots | `npx vitest run tests/workloads/validation.test.ts` |
+| `tests/supabase/admin.test.ts` | Server-only marker, forbids `NEXT_PUBLIC_*` secret/service vars, forbids admin imports from `'use client'` files, lazy env validation, health booleans | 6 | Env & boundary safety | `npx vitest run tests/supabase/admin.test.ts` |
+| `tests/supabase/stores.test.ts` | Simulated Postgres `0005` ledger invariants (`reservationId` validation, reserve lost-ACK retry idempotency, duplicate amount mismatch, terminal UUID reuse, overrun accounting, `$5.00` cap, `resolveVerifiedIntakeModelPolicy` fail-closed checks) plus mocked-client unit tests for `rate-limit.ts`, `reports-store.ts`, `leads-store.ts`, and `health.ts` | 10 | Stores & budget unit/sim | `npx vitest run tests/supabase/stores.test.ts` |
+| `tests/intake/intake.test.ts` | `/api/intake` valid extraction (`openai/gpt-6-luna`), malformed JSON fallback, catalog ID reconciliation, out-of-range & `.strict()` extra-key rejection, XML prompt-injection isolation, 12s timeout fallback, `$5/day` budget exhaustion skipping OpenRouter, fail-closed `429`/`503` rate limit & model config (`AI_INTAKE_MISCONFIGURED`), real `fetch` failure matrix (`400`/`401`/`403`/`429`/`500`/empty/oversized `usage.cost`), non-logging, and budget settlement paths | 13 | AI Intake security & API | `npx vitest run tests/intake/intake.test.ts` |
+| `tests/ui/onboarding-and-results.test.tsx` | UI zero-request/token validation, max-5 cap, `batchEligiblePct < existingBatchPct` error without silent override, live client Zod validation on `AssumptionsPanel`, `pricingMayHaveChanged`, exclusion reason rendering, local-only E2E compute, public-share acknowledgment checkbox, `localStorage` draft reload persistence, and `>= $1,000/mo` / `< $50/mo` threshold actions | 7 | React jsdom UI + E2E | `npx vitest run tests/ui/onboarding-and-results.test.tsx` |
+| `tests/reports/snapshot-and-leads.test.tsx` | `/report/[id]` `404` on invalid/unknown UUID, snapshot immutability when defaults change, strict allowlist key-scan, dynamic `generateMetadata` + `/report/[id]/opengraph-image` PNG containing savings figures without PII, and `LeadCaptureForm` honest failure state | 5 | Public report, OG & Lead UI | `npx vitest run tests/reports/snapshot-and-leads.test.tsx` |
 | `tests/ui/intake.test.tsx` | `IntakeExtractor` char counter, example loader, `"Skip and enter manually"` focus, error text preservation, and `"AI-drafted, please check"` field badges without auto-calculating before confirmation | 3 | React jsdom Intake UI | `npx vitest run tests/ui/intake.test.tsx` |
 
 ## Reference Calculator Sanity Checks (Non-Engine Fixtures)
@@ -30,7 +32,7 @@
 |---|---|---|---|---|
 | `tests/engine/invariants.test.ts` *(Reference Sanity)* | Validates `tests/engine/fixtures.json` count (>=15 + `EngineAssumptions`), BigInt rational self-consistency (`sum(levers) === current - optimized`), and deterministic regeneration of `scripts/reference-calc.ts` | 3 | **Reference Sanity Check** | `npx vitest run tests/engine/invariants.test.ts` |
 
-*(All planned P0 suites are implemented; manual fixture verification and live credential checks remain tracked below and in `docs/LIVE_CHECKLIST.md`.)*
+*(Engine requirement highlights: `tests/engine/invariants.test.ts` exercises >7 distinct deterministic engine checks including caching, batching, non-double-counting, routing splits, commitment discounts, exclusion gating, and seeded differential fuzzing; `tests/intake/intake.test.ts` exercises >2 AI validation checks including strict Zod extra-key rejection, malformed JSON fallback, out-of-range caps, prompt-injection isolation, and fail-closed intake model pricing checks.)*
 
 ---
 

@@ -1,13 +1,22 @@
 import { NextResponse } from "next/server";
 import { pingSupabaseHealth } from "@/lib/server/health";
+import {
+  attachRequestId,
+  createRequestId,
+  logServerEvent,
+} from "@/lib/server/logger";
 
 export const dynamic = "force-dynamic";
 
 /**
- * Health check returning booleans ONLY.
+ * Health check returning operational booleans & safe readiness states ONLY.
+ * Distinguishes basic app process availability (`appReady`) from dependency readiness (`status`).
  * Never returns secret values, env var contents, hostnames, or raw error stacks.
  */
 export async function GET() {
+  const startedAt = performance.now();
+  const requestId = createRequestId();
+
   const envConfigured = {
     supabaseUrl: Boolean(process.env.SUPABASE_URL?.trim()),
     supabaseServiceRoleKey: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),
@@ -23,19 +32,49 @@ export async function GET() {
   };
 
   const dbReachable = await pingSupabaseHealth();
-
-  const ok =
-    dbReachable &&
+  const coreEnvConfigured =
     envConfigured.supabaseUrl &&
     envConfigured.supabaseServiceRoleKey &&
     envConfigured.ipHashSalt;
 
-  return NextResponse.json(
-    {
-      ok,
-      dbReachable,
-      envConfigured,
-    },
-    { status: ok ? 200 : 503 }
+  const ok = dbReachable && coreEnvConfigured;
+  const status = ok
+    ? "ready"
+    : !coreEnvConfigured
+      ? "degraded_config"
+      : "degraded_dependencies";
+
+  const optionalIntegrations = {
+    openrouterConfigured:
+      envConfigured.openrouterApiKey && envConfigured.openrouterIntakeModel,
+    resendConfigured: envConfigured.resendApiKey && envConfigured.emailFrom,
+  };
+
+  const httpStatus = ok ? 200 : 503;
+  if (!ok) {
+    logServerEvent({
+      level: "warn",
+      requestId,
+      route: "/api/health",
+      operation: "dependency_check",
+      status: httpStatus,
+      durationMs: performance.now() - startedAt,
+      errorCategory: status,
+    });
+  }
+
+  return attachRequestId(
+    NextResponse.json(
+      {
+        ok,
+        appReady: true,
+        status,
+        dbReachable,
+        envConfigured,
+        optionalIntegrations,
+      },
+      { status: httpStatus }
+    ),
+    requestId
   );
 }

@@ -1025,4 +1025,149 @@ describe("real deterministic engine (`src/lib/engine/`)", () => {
     expect(below.eng.totals.leversMicroUsd.caching).toBe(0n);
     expect(below.eng.totals.leversMicroUsd.batch).toBeGreaterThan(0n);
   });
+
+  it("handles zero output tokens, sub-cent tiny costs, equal/more-expensive alternatives, incomplete metadata, and strict determinism", async () => {
+    const models = await loadVerifiedCatalogModels();
+    const baseOpus = models.find((m) => m.id === "anthropic::claude-opus-5-5")!;
+    const tinyModels: EngineCatalogModelInput[] = [
+      baseOpus,
+      {
+        ...baseOpus,
+        id: "synthetic::equal-cost",
+        creator: "synthetic",
+        modelId: "equal-cost",
+      },
+      {
+        ...baseOpus,
+        id: "synthetic::more-expensive",
+        creator: "synthetic",
+        modelId: "more-expensive",
+        inputUsdPer1m: 12.0,
+        outputUsdPer1m: 60.0,
+      },
+      {
+        ...baseOpus,
+        id: "synthetic::unknown-context",
+        creator: "synthetic",
+        modelId: "unknown-context",
+        inputUsdPer1m: 0.05,
+        outputUsdPer1m: 0.05,
+        contextWindow: { status: "unknown", value: null },
+      },
+      {
+        ...baseOpus,
+        id: "synthetic::tiny-max-output",
+        creator: "synthetic",
+        modelId: "tiny-max-output",
+        inputUsdPer1m: 0.05,
+        outputUsdPer1m: 0.05,
+        maxOutputTokens: { status: "offered", value: 10 },
+      },
+    ];
+
+    const report = computeReport(
+      tinyModels,
+      [
+        {
+          label: "Zero output & tiny sub-cent cost",
+          requestsPerMonth: 1,
+          avgInputTokens: 10,
+          avgOutputTokens: 0,
+          repeatedPrefixPct: 0,
+          batchEligiblePct: 0,
+          existingCacheHitPct: 0,
+          existingBatchPct: 0,
+          qualityRequirement: "must_stay_frontier",
+          requiresToolCalling: false,
+          requiresStrictJson: false,
+          applyMeterline20Pct: false,
+          currentModelId: "anthropic::claude-opus-5-5",
+          candidateModelIds: ["synthetic::equal-cost", "synthetic::more-expensive"],
+        },
+        {
+          label: "Incomplete metadata & max-output exclusions",
+          requestsPerMonth: 10_000,
+          avgInputTokens: 1_000,
+          avgOutputTokens: 500,
+          repeatedPrefixPct: 0,
+          batchEligiblePct: 0,
+          existingCacheHitPct: 0,
+          existingBatchPct: 0,
+          qualityRequirement: "cheapest_that_works",
+          requiresToolCalling: false,
+          requiresStrictJson: false,
+          applyMeterline20Pct: false,
+          currentModelId: "anthropic::claude-opus-5-5",
+          candidateModelIds: [
+            "synthetic::unknown-context",
+            "synthetic::tiny-max-output",
+            "nonexistent::ignored-candidate",
+          ],
+        },
+      ],
+      DEFAULT_ENGINE_ASSUMPTIONS,
+      "2026-12-20"
+    );
+
+    // Zero output tokens & equal/more-expensive alternatives never change model or increase cost
+    const w0 = report.workloads[0]!;
+    expect(w0.status).toBe("ok");
+    expect(w0.recommendedPrimaryModelId).toBe("anthropic::claude-opus-5-5");
+    expect(w0.finalMonthlyMicroUsd).toBeLessThanOrEqual(w0.currentMonthlyMicroUsd);
+    expect(w0.currentMonthlyMicroUsd).toBeGreaterThanOrEqual(0n);
+
+    // Incomplete metadata candidates are cleanly excluded with reason codes
+    const w1 = report.workloads[1]!;
+    expect(w1.recommendedPrimaryModelId).toBe("anthropic::claude-opus-5-5");
+    expect(w1.excludedReasons).toEqual({
+      "synthetic::unknown-context": "EXCLUDED_UNKNOWN_CONTEXT_WINDOW",
+      "synthetic::tiny-max-output": "EXCLUDED_MAX_OUTPUT_EXCEEDED",
+    });
+
+    // Strict reproducibility: identical inputs -> identical output
+    const repeat = computeReport(
+      tinyModels,
+      [
+        {
+          label: "Zero output & tiny sub-cent cost",
+          requestsPerMonth: 1,
+          avgInputTokens: 10,
+          avgOutputTokens: 0,
+          repeatedPrefixPct: 0,
+          batchEligiblePct: 0,
+          existingCacheHitPct: 0,
+          existingBatchPct: 0,
+          qualityRequirement: "must_stay_frontier",
+          requiresToolCalling: false,
+          requiresStrictJson: false,
+          applyMeterline20Pct: false,
+          currentModelId: "anthropic::claude-opus-5-5",
+          candidateModelIds: ["synthetic::equal-cost", "synthetic::more-expensive"],
+        },
+        {
+          label: "Incomplete metadata & max-output exclusions",
+          requestsPerMonth: 10_000,
+          avgInputTokens: 1_000,
+          avgOutputTokens: 500,
+          repeatedPrefixPct: 0,
+          batchEligiblePct: 0,
+          existingCacheHitPct: 0,
+          existingBatchPct: 0,
+          qualityRequirement: "cheapest_that_works",
+          requiresToolCalling: false,
+          requiresStrictJson: false,
+          applyMeterline20Pct: false,
+          currentModelId: "anthropic::claude-opus-5-5",
+          candidateModelIds: [
+            "synthetic::unknown-context",
+            "synthetic::tiny-max-output",
+            "nonexistent::ignored-candidate",
+          ],
+        },
+      ],
+      DEFAULT_ENGINE_ASSUMPTIONS,
+      "2026-12-20"
+    );
+    expect(repeat.totals).toEqual(report.totals);
+  });
 });

@@ -57,6 +57,7 @@ export const QualityRequirementSchema = z.enum([
 ]);
 
 export type TaskType = z.infer<typeof TaskTypeSchema>;
+export type QualityRequirement = z.infer<typeof QualityRequirementSchema>;
 
 export const ManualWorkloadSchema = z.object({
   id: z.string().min(1).max(64).optional(),
@@ -64,7 +65,7 @@ export const ManualWorkloadSchema = z.object({
   taskType: TaskTypeSchema,
   qualityRequirement: QualityRequirementSchema,
   requestsPerMonth: z
-    .number({ invalid_type_error: "Enter a whole number of requests/month." })
+    .number({ error: "Enter a whole number of requests/month." })
     .int("Monthly requests must be a whole number.")
     .min(
       1,
@@ -72,7 +73,7 @@ export const ManualWorkloadSchema = z.object({
     )
     .max(100_000_000, "Monthly requests cannot exceed 100,000,000."),
   avgInputTokens: z
-    .number({ invalid_type_error: "Enter a whole number of input tokens." })
+    .number({ error: "Enter a whole number of input tokens." })
     .int("Average input tokens must be a whole number.")
     .min(
       1,
@@ -80,7 +81,7 @@ export const ManualWorkloadSchema = z.object({
     )
     .max(2_000_000, "Average input tokens cannot exceed 2,000,000."),
   avgOutputTokens: z
-    .number({ invalid_type_error: "Enter a whole number of output tokens." })
+    .number({ error: "Enter a whole number of output tokens." })
     .int("Average output tokens must be a whole number.")
     .min(
       1,
@@ -88,24 +89,24 @@ export const ManualWorkloadSchema = z.object({
     )
     .max(200_000, "Average output tokens cannot exceed 200,000."),
   repeatedPrefixPct: z
-    .number({ invalid_type_error: "Enter a percentage from 0 to 100." })
+    .number({ error: "Enter a percentage from 0 to 100." })
     .finite()
     .min(0, "Repeated prefix % must be between 0 and 100.")
     .max(100, "Repeated prefix % must be between 0 and 100."),
   batchEligiblePct: z
-    .number({ invalid_type_error: "Enter a percentage from 0 to 100." })
+    .number({ error: "Enter a percentage from 0 to 100." })
     .finite()
     .min(0, "Batch-eligible % must be between 0 and 100.")
     .max(100, "Batch-eligible % must be between 0 and 100."),
   requiresToolCalling: z.boolean(),
   requiresStrictJson: z.boolean(),
   existingCacheHitPct: z
-    .number({ invalid_type_error: "Enter a percentage from 0 to 100." })
+    .number({ error: "Enter a percentage from 0 to 100." })
     .finite()
     .min(0, "Existing cache hit % must be between 0 and 100.")
     .max(100, "Existing cache hit % must be between 0 and 100."),
   existingBatchPct: z
-    .number({ invalid_type_error: "Enter a percentage from 0 to 100." })
+    .number({ error: "Enter a percentage from 0 to 100." })
     .finite()
     .min(0, "Existing batch % must be between 0 and 100.")
     .max(100, "Existing batch % must be between 0 and 100."),

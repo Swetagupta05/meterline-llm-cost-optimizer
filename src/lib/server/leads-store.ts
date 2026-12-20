@@ -1,3 +1,5 @@
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
 export interface LeadRowRecord {
   id: string;
   report_id: string;
@@ -33,16 +35,8 @@ export function setLeadsStoreForTests(store: LeadsStoreAdapter | null): void {
   customLeadsStoreForTests = store;
 }
 
-function getSupabaseServerConfig(): { url: string; serviceKey: string } {
-  const url = process.env.SUPABASE_URL?.trim();
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !serviceKey) {
-    throw new Error(
-      "Leads database unavailable: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing."
-    );
-  }
-  return { url: url.replace(/\/+$/, ""), serviceKey };
-}
+const LEADS_SELECT_COLUMNS =
+  "id,report_id,email,company_name,role,monthly_spend_band,purpose,consent_transactional,email_status,email_error,created_at";
 
 export async function findExistingLead(
   reportId: string,
@@ -52,23 +46,20 @@ export async function findExistingLead(
     return customLeadsStoreForTests.findExistingLead(reportId, email);
   }
 
-  const { url, serviceKey } = getSupabaseServerConfig();
-  const response = await fetch(
-    `${url}/rest/v1/leads?report_id=eq.${encodeURIComponent(reportId)}&email=eq.${encodeURIComponent(email)}&select=id,report_id,email,company_name,role,monthly_spend_band,purpose,consent_transactional,email_status,email_error,created_at`,
-    {
-      method: "GET",
-      headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-      },
-      cache: "no-store",
-    }
-  );
-  if (!response.ok) {
-    throw new Error(`Supabase leads lookup failed with HTTP ${response.status}`);
+  const supabase = createSupabaseAdminClient();
+  const { data, error } = await supabase
+    .from("leads")
+    .select(LEADS_SELECT_COLUMNS)
+    .eq("report_id", reportId)
+    .eq("email", email)
+    .maybeSingle();
+
+  if (error) {
+    throw new Error(
+      `Supabase leads lookup failed${error.code ? ` (${error.code})` : ""}.`
+    );
   }
-  const rows = (await response.json()) as LeadRowRecord[];
-  return rows[0] ?? null;
+  return (data as LeadRowRecord | null) ?? null;
 }
 
 export async function upsertLeadRecord(
@@ -78,29 +69,22 @@ export async function upsertLeadRecord(
     return customLeadsStoreForTests.upsertLead(row);
   }
 
-  const { url, serviceKey } = getSupabaseServerConfig();
-  const response = await fetch(
-    `${url}/rest/v1/leads?on_conflict=report_id,email`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Prefer: "resolution=merge-duplicates,return=representation",
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-      },
-      body: JSON.stringify(row),
-      cache: "no-store",
-    }
-  );
-  if (!response.ok) {
-    throw new Error(`Supabase leads upsert failed with HTTP ${response.status}`);
+  const supabase = createSupabaseAdminClient();
+  const { data, error } = await supabase
+    .from("leads")
+    .upsert(row, { onConflict: "report_id,email" })
+    .select(LEADS_SELECT_COLUMNS)
+    .single();
+
+  if (error) {
+    throw new Error(
+      `Supabase leads upsert failed${error.code ? ` (${error.code})` : ""}.`
+    );
   }
-  const rows = (await response.json()) as LeadRowRecord[];
-  if (!rows[0]) {
+  if (!data) {
     throw new Error("Supabase leads upsert returned empty representation.");
   }
-  return rows[0];
+  return data as LeadRowRecord;
 }
 
 export async function updateLeadEmailStatus(
@@ -116,21 +100,15 @@ export async function updateLeadEmailStatus(
     );
   }
 
-  const { url, serviceKey } = getSupabaseServerConfig();
-  const response = await fetch(
-    `${url}/rest/v1/leads?id=eq.${encodeURIComponent(leadId)}`,
-    {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-      },
-      body: JSON.stringify({ email_status: status, email_error: emailError }),
-      cache: "no-store",
-    }
-  );
-  if (!response.ok) {
-    throw new Error(`Supabase leads status update failed with HTTP ${response.status}`);
+  const supabase = createSupabaseAdminClient();
+  const { error } = await supabase
+    .from("leads")
+    .update({ email_status: status, email_error: emailError })
+    .eq("id", leadId);
+
+  if (error) {
+    throw new Error(
+      `Supabase leads status update failed${error.code ? ` (${error.code})` : ""}.`
+    );
   }
 }

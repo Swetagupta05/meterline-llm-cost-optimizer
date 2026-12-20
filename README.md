@@ -1,68 +1,63 @@
 # Meterline — LLM Cost Optimizer
 
-Meterline is an evidence-driven LLM cost optimization web application for engineering leads and technical founders running production AI workloads. It maps real workloads onto provenance-backed model pricing, caching, batch, and routing levers to produce auditable savings reports and practical migration plans.
+Meterline is an evidence-driven LLM API cost optimizer built for engineering leads and technical founders running production AI workloads. It maps real workload parameters onto provenance-backed pricing across six provider families (`OpenAI`, `Anthropic`, `Google Gemini`, `Mistral`, `DeepSeek`, plus hosted open-weight providers `Groq` and `Together AI`) using a strictly deterministic `BigInt` optimization engine rather than LLM guesses.
 
-## Current Development Status
+---
 
-**Stage 01 — Data Foundation (Day 3)** is complete:
-- Next.js App Router + strict TypeScript + Tailwind CSS skeleton
-- Provenance-backed catalogue domain (`CanonicalModel`, `ModelOffering`, `PricingRule`, `BenchmarkEvidence`, `PromptGuideline`, `CatalogSnapshot`) with Zod schemas
-- Decimal-safe per-token-to-1M normalization (`shiftDecimalString`) with bounded exponents, underflow protection, explicit `unknown` preservation, and separated non-token charges (`request`, `image`, `web_search`)
-- Public OpenRouter importer (`GET https://openrouter.ai/api/v1/models` + selective endpoint-level `links.details` retrieval, no API key required)
-- Staging diff, duplicate/anomaly detection, repeat-import idempotency, and verified-snapshot preservation
-- Source-derived offline fixture fallback (`data/fixtures/openrouter-sample.json`)
-- CLI commands (`npm run catalog:import`, `npm run catalog:inspect`)
-- Supabase-ready Postgres migrations (`0001_stage01_catalog.sql`, `0002_catalog_schema_alignment.sql`)
-- GitHub Actions CI workflow (lint, type-check, tests, production build)
+## Live Demo & Visual Assets
 
-> Not yet implemented (planned for Stages 02–12): deterministic cost engine, manual onboarding UI, AI workload intake, results dashboard, Supabase report persistence, and Resend email delivery.
+- **Live Deployed URL:** `TODO(user): Add live Vercel URL after completing docs/LIVE_CHECKLIST.md`
+- **Screenshots (3+):** `TODO(user): Add at least 3 screenshots (landing/intake, workload results + levers, /report/[id] public report) after live deployment`
+- **Demo Video Link:** `TODO(user): Add demo video link after recording end-to-end walkthrough`
 
-## Architecture Overview
+---
 
-1. **Catalogue & Ingestion (Stage 01)**: Strictly separates *canonical models* (model creator, identity, aliases, open-weight flag) from *model offerings* (hosting provider, API surface, endpoint name/tag/tier/quantization, tri-state capabilities) and *pricing rules* (original raw units + normalized USD per 1M tokens + flat non-token charges). Router-derived OpenRouter rates remain labelled `candidate_router` and are never treated as verified direct-provider rates.
-2. **Deterministic Cost Engine (Stages 02 & 04)**: Pure TypeScript calculation library (no LLM calls in pricing math or model ranking).
-3. **AI Workload Intake (Stage 05)**: Optional server-side OpenRouter structured JSON extraction with Zod validation, manual review/edit, and graceful manual fallback.
-4. **Persistence & Sharing (Stages 09–10)**: Supabase immutable report snapshots, privacy-safe public URLs, dynamic Open Graph previews, and Resend email delivery.
-
-## Quick Start
+## Quick Start (Local Development)
 
 ```bash
 npm install
-cp .env.example .env
+cp .env.example .env.local
 npm run lint
 npm run typecheck
 npm test
 npm run build
+npm run dev
 ```
 
-### Catalogue CLI (No API Key Required)
+- **Local UI without external keys:** The landing page, sample stack loader, manual 1–5 workload editor (`localStorage` draft persistence), live editable assumptions panel, deterministic `computeReport` engine, and results dashboard all run completely locally with zero API keys or network calls.
+- **Stage 01 Catalogue CLI (no API key required):**
+  ```bash
+  npm run catalog:import          # Live public OpenRouter fetch (falls back to offline fixture on outage)
+  npm run catalog:import -- --offline
+  npm run catalog:inspect -- --family meta-llama --host groq
+  ```
+- **Pre-submission placeholder audit:** `npm run check:todos`
 
-```bash
-# Live public OpenRouter import (falls back to offline fixture on network failure)
-npm run catalog:import
+---
 
-# Offline development fixture import
-npm run catalog:import -- --offline
+## Environment Variables (Names Only — Never Commit Secrets)
 
-# Inspect staged catalogue (supports --family, --host, --surface, --suspicious, --limit)
-npm run catalog:inspect
-npm run catalog:inspect -- --family meta-llama --host groq
-```
+Full configuration guidance lives in [`.env.example`](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/.env.example) and [`docs/DEPLOY.md`](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/docs/DEPLOY.md):
 
-### Environment Variables
+- **Server-only (never `NEXT_PUBLIC_*`):** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `IP_HASH_SALT`, `RESEND_API_KEY`, `EMAIL_FROM`, `RESEND_DAILY_SEND_CAP`, `OPENROUTER_API_KEY`, `OPENROUTER_INTAKE_MODEL`, `LLM_DAILY_BUDGET_USD`
+- **Client-safe public:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_APP_URL`
 
-See `.env.example` for all required variables. Stage 01's public catalogue importer requires **no API keys**. Server-only secrets (`OPENROUTER_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`) must never be exposed to client bundles.
+---
 
-## Screenshots & Demo Video
+## Deployment Instructions (Vercel + Supabase + Resend + OpenRouter)
 
-- Live deployed URL: `TODO(user): Add live Vercel URL after Day 4/6 deployment`
-- Screenshots (3+): `TODO(user): Add 3+ screenshots after UI stages`
-- Demo video link: `TODO(user): Add demo video link on Day 6`
+1. Follow the ordered 8-step migration runbook in [`docs/DEPLOY.md`](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/docs/DEPLOY.md) to apply `supabase/migrations/0001_stage01_catalog.sql` through `0005_budget_idempotency.sql` in exact numeric order.
+2. Verify RLS & `service_role` RPC permissions with [`scripts/concurrency-test.sql`](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/scripts/concurrency-test.sql).
+3. Configure a hard `$5.00` credit cap on `OPENROUTER_API_KEY` and set `OPENROUTER_INTAKE_MODEL` to one verified allowlisted intake model (`openai/gpt-6-luna`, `anthropic/claude-haiku-5-5`, `deepseek/deepseek-flash`, or `google/gemini-3.5-flash-lite`).
+4. Verify your Resend SPF/DKIM domain matching `EMAIL_FROM`.
+5. Set all 12 environment variables in Vercel Project Settings (`vercel.json` is configured), deploy `main`, and complete [`docs/LIVE_CHECKLIST.md`](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/docs/LIVE_CHECKLIST.md) (including live HTTP smoke checks and mobile Lighthouse audits).
 
-## Decisions
+---
 
-1. **Next.js App Router + strict TypeScript over plain JavaScript**: Chosen to satisfy the assignment's TypeScript preference, strict CI `typecheck`, and pure-module engine safety.
-2. **Canonical model vs. offering & creator vs. host separation**: OpenRouter model IDs identify creators (`meta-llama`, `deepseek`), not hosts (`groq`, `deepinfra`, `together`). Separating them preserves distinct endpoint tags, service tiers, and quantizations.
-3. **String decimal shifting & explicit `unknown` over `0` or `false`**: `shiftDecimalString` prevents IEEE-754 float drift while bounding exponents and flagging underflow; missing prices and unverified capabilities stay `unknown`/`null`.
-4. **Non-token charges kept out of token rates**: Request (`request`), image (`image`), and web-search (`web_search`) fees are stored separately in `nonTokenCharges` so they are never scaled by `1,000,000`.
-5. **Additive SQL alignment migration (`0002`)**: Added `0002_catalog_schema_alignment.sql` rather than rewriting `0001`, preserving applied-migration safety while fixing multi-tier offering uniqueness and non-token pricing columns.
+## 5 Real Engineering & Product Trade-Offs
+
+1. **Deterministic `BigInt` Cost Engine Separated from AI Extraction:** LLM output (`POST /api/intake`) stops at structured `.strict()` Zod JSON extraction with field provenance (`explicit` / `inferred` / `unknown`). All pricing math (`10^-48 USD` `BigInt` rational scaling) runs purely in TypeScript (`src/lib/engine/`) so an LLM can never hallucinate prices or savings.
+2. **Requirement-Based Gating & `unknown` Preservation Over Price-Only Sorting:** Rather than replacing missing prices with `$0` or ignoring capability flags, candidates are gated strictly on tool calling, strict JSON, context window, short-context pricing boundaries (`shortContextMaxInputTokens`), and `validUntil` expiry dates with explicit exclusion reason codes.
+3. **Separated Outstanding Reservations vs. Settled Spend + Fail-Closed Model Cost Cap (`0005`):** Early rate-limit/budget checks risked retry collisions and unverified intake model costs. Migration `0005` separates `budget_ledger.reserved_micro_usd` from `budget_ledger.spent_micro_usd` with UUID idempotency and `$50.00` SQL bounds, while `resolveVerifiedIntakeModelPolicy` refuses unallowlisted or unverified intake models before calling OpenRouter.
+4. **In-Process Client Compute + Snapshot Immutability:** Moving calculation in-process makes the workload editor and live assumptions panel work offline with zero DB roundtrips, while `POST /api/reports` independently recomputes server-side on save and freezes normalized assumptions/prices into immutable UUID v4 snapshots (`GET /report/[id]`) with strict field allowlisting (`noindex`, zero PII, zero free-text labels).
+5. **Conservative Non-Stacking Default for Unverified Providers:** Cache and batch discounts stack only where official provider documentation explicitly confirms stacking (`OpenAI`, `Anthropic`, `Google Gemini`); `Groq` (explicit non-stacking), `Mistral`, and `Together AI` (`stacking_unverified`) default conservatively to non-stacking to avoid overstated savings.

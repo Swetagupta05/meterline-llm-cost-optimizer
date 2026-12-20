@@ -16,6 +16,7 @@ import {
 import {
   buildEngineAssumptions,
   DEFAULT_EDITABLE_ASSUMPTIONS,
+  DRAFT_STORAGE_KEY,
   formatGenericWorkloadLabel,
   toEngineWorkloads,
   type ManualWorkloadFormValues,
@@ -367,5 +368,103 @@ describe("AssumptionsPanel & ResultsDashboard rendering", () => {
     await waitFor(() => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
     });
+  });
+
+  it("persists edited workload inputs across remount/reload in localStorage without overwriting", async () => {
+    const firstRender = render(
+      <MeterlineWorkspace catalog={CATALOG} initialRunDate="2026-12-20" />
+    );
+
+    const reqInput = screen.getByLabelText(/Requests \/ Month/i) as HTMLInputElement;
+    fireEvent.change(reqInput, { target: { value: "777000" } });
+
+    await waitFor(() => {
+      const saved = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      expect(saved).toContain("777000");
+    });
+
+    firstRender.unmount();
+
+    render(<MeterlineWorkspace catalog={CATALOG} initialRunDate="2026-12-20" />);
+    const restoredReq = screen.getByLabelText(/Requests \/ Month/i) as HTMLInputElement;
+    await waitFor(() => {
+      expect(restoredReq.value).toBe("777000");
+    });
+    expect(screen.getByRole("button", { name: /Clear draft/i })).toBeTruthy();
+  });
+
+  it("renders prominent Meterline CTA when savings >= $1,000/mo and honest no-savings + price-alert action when savings < $50/mo", () => {
+    // High savings report (>= $1,000/mo)
+    const highReport = computeReport(
+      CATALOG,
+      toEngineWorkloads([
+        {
+          offeringId: "anthropic::claude-opus-5-5",
+          taskType: "rag_qa",
+          qualityRequirement: "cheapest_that_works",
+          requestsPerMonth: 500_000,
+          avgInputTokens: 2_000,
+          avgOutputTokens: 500,
+          repeatedPrefixPct: 40,
+          batchEligiblePct: 20,
+          requiresToolCalling: false,
+          requiresStrictJson: false,
+          existingCacheHitPct: 0,
+          existingBatchPct: 0,
+        },
+      ]),
+      buildEngineAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS),
+      "2026-12-20"
+    );
+
+    const noop = vi.fn();
+    const { rerender } = render(
+      <ResultsDashboard
+        report={highReport}
+        catalog={CATALOG}
+        onThresholdAction={noop}
+      />
+    );
+    expect(
+      screen.getByRole("button", { name: /Save Snapshot & Book Consultation/i })
+    ).toBeTruthy();
+
+    // Minimal / already-efficient savings report (< $50/mo)
+    const lowReport = computeReport(
+      CATALOG,
+      toEngineWorkloads([
+        {
+          offeringId: "openai::gpt-6-luna",
+          taskType: "chat",
+          qualityRequirement: "cheapest_that_works",
+          requestsPerMonth: 1_000,
+          avgInputTokens: 500,
+          avgOutputTokens: 100,
+          repeatedPrefixPct: 0,
+          batchEligiblePct: 0,
+          requiresToolCalling: false,
+          requiresStrictJson: false,
+          existingCacheHitPct: 0,
+          existingBatchPct: 0,
+        },
+      ]),
+      {
+        ...buildEngineAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS),
+        commitmentDiscountPct: 0,
+      },
+      "2026-12-20"
+    );
+
+    rerender(
+      <ResultsDashboard
+        report={lowReport}
+        catalog={CATALOG}
+        onThresholdAction={noop}
+      />
+    );
+    expect(
+      screen.getByRole("button", { name: /Sign Up for Price Alerts/i })
+    ).toBeTruthy();
+    expect(screen.getByText(/Your current configuration is already cost-efficient/i)).toBeTruthy();
   });
 });

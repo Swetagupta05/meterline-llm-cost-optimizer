@@ -31,9 +31,7 @@ export const LeadCaptureSchema = z.object({
     .max(254, "Email address cannot exceed 254 characters.")
     .email("Enter a valid email address."),
   consentTransactional: z.literal(true, {
-    errorMap: () => ({
-      message: "Please confirm permission to send your transactional report link.",
-    }),
+    error: "Please confirm permission to send your transactional report link.",
   }),
   companyName: z
     .string()

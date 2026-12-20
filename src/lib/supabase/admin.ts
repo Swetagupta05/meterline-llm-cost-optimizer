@@ -6,6 +6,20 @@ export interface SupabaseAdminConfig {
   serviceRoleKey: string;
 }
 
+export type SupabaseAdminClientFactory = () => SupabaseClient;
+
+let customAdminClientFactoryForTests: SupabaseAdminClientFactory | null = null;
+
+/**
+ * Test-only injection hook for substituting a mocked SupabaseClient without
+ * altering lazy production env validation or hitting live Supabase.
+ */
+export function setSupabaseAdminClientForTests(
+  factory: SupabaseAdminClientFactory | null
+): void {
+  customAdminClientFactoryForTests = factory;
+}
+
 /**
  * Resolves and validates Supabase admin configuration lazily at first use
  * (never at module import so `next build` succeeds without runtime env vars).
@@ -62,6 +76,9 @@ export function getSupabaseAdminConfig(): SupabaseAdminConfig {
  * Never import this module from any Client Component (`"use client"`).
  */
 export function createSupabaseAdminClient(): SupabaseClient {
+  if (customAdminClientFactoryForTests) {
+    return customAdminClientFactoryForTests();
+  }
   const { url, serviceRoleKey } = getSupabaseAdminConfig();
   return createClient(url, serviceRoleKey, {
     auth: {

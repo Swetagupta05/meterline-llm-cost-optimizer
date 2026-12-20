@@ -2,11 +2,15 @@ import { createHash, randomUUID } from "node:crypto";
 import type { ResolvedEngineAssumptions } from "@/lib/engine/assumptions";
 import type { EngineReport, WorkloadDisplaySummary } from "@/lib/engine/types";
 import type { VerifiedCatalogEntry } from "@/lib/pricing/verified-schema";
-import {
-  deserializeEngineReport,
-  serializeEngineReport,
-  type SerializedEngineReport,
-} from "@/lib/workloads/serialize";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { deserializeEngineReport, serializeEngineReport } from "@/lib/workloads/serialize";
+import type {
+  PublicReportProjection,
+  ReportSnapshotRecord,
+  SanitizedWorkloadSnapshot,
+  StoredEngineResultEnvelope,
+  StoredSourceReference,
+} from "@/lib/workloads/snapshot-types";
 import {
   formatGenericWorkloadLabel,
   TaskTypeSchema,
@@ -15,6 +19,14 @@ import {
   type TaskType,
 } from "@/lib/workloads/validation";
 
+export type {
+  PublicReportProjection,
+  ReportSnapshotRecord,
+  SanitizedWorkloadSnapshot,
+  StoredEngineResultEnvelope,
+  StoredSourceReference,
+};
+
 export const ENGINE_VERSION = "1.0.0";
 
 const UUID_V4_REGEX =
@@ -22,69 +34,6 @@ const UUID_V4_REGEX =
 
 export function isUuidV4(value: string): boolean {
   return UUID_V4_REGEX.test(value);
-}
-
-export interface SanitizedWorkloadSnapshot {
-  id: string;
-  label: string;
-  taskType: TaskType;
-  offeringId: string;
-  qualityRequirement: "must_stay_frontier" | "good_enough" | "cheapest_that_works";
-  requestsPerMonth: number;
-  avgInputTokens: number;
-  avgOutputTokens: number;
-  repeatedPrefixPct: number;
-  batchEligiblePct: number;
-  requiresToolCalling: boolean;
-  requiresStrictJson: boolean;
-  existingCacheHitPct: number;
-  existingBatchPct: number;
-}
-
-export interface StoredSourceReference {
-  modelId: string;
-  creator: string;
-  hostProvider: string;
-  sourceUrl: string;
-  checkedAt: string;
-  verificationStatus: "verified" | "unverified";
-}
-
-export interface StoredEngineResultEnvelope {
-  engineVersion: string;
-  catalogHash: string;
-  runDate: string;
-  pricingCheckedAtDates: Record<string, string>;
-  assumptions: ResolvedEngineAssumptions;
-  report: SerializedEngineReport;
-}
-
-export interface ReportSnapshotRecord {
-  id: string;
-  catalog_version: string;
-  pricing_checked_at: string;
-  sanitized_workloads: SanitizedWorkloadSnapshot[];
-  engine_result: StoredEngineResultEnvelope;
-  source_references: StoredSourceReference[];
-  created_at: string;
-}
-
-/**
- * Strictly allowlisted public report projection returned to /report/[id].
- * Never carries email, companyName, role, IP hashes, or free-text labels.
- */
-export interface PublicReportProjection {
-  readonly id: string;
-  readonly createdAt: string;
-  readonly catalogVersion: string;
-  readonly catalogHash: string;
-  readonly engineVersion: string;
-  readonly pricingCheckedAt: string;
-  readonly runDate: string;
-  readonly sanitizedWorkloads: readonly SanitizedWorkloadSnapshot[];
-  readonly assumptions: ResolvedEngineAssumptions;
-  readonly report: EngineReport;
-  readonly sourceReferences: readonly StoredSourceReference[];
 }
 
 export interface ReportsStoreAdapter {
@@ -418,16 +367,8 @@ export function projectPublicReport(
   };
 }
 
-function getSupabaseServerConfig(): { url: string; serviceKey: string } {
-  const url = process.env.SUPABASE_URL?.trim();
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !serviceKey) {
-    throw new Error(
-      "Snapshot database unavailable: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing."
-    );
-  }
-  return { url: url.replace(/\/+$/, ""), serviceKey };
-}
+const REPORTS_ALLOWLIST_COLUMNS =
+  "id,catalog_version,pricing_checked_at,sanitized_workloads,engine_result,source_references,created_at";
 
 export async function saveReportSnapshot(
   row: Omit<ReportSnapshotRecord, "created_at">
@@ -436,29 +377,22 @@ export async function saveReportSnapshot(
     return customReportsStoreForTests.insertReport(row);
   }
 
-  const { url, serviceKey } = getSupabaseServerConfig();
-  const response = await fetch(`${url}/rest/v1/reports`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Prefer: "return=representation",
-      apikey: serviceKey,
-      Authorization: `Bearer ${serviceKey}`,
-    },
-    body: JSON.stringify(row),
-    cache: "no-store",
-  });
+  const supabase = createSupabaseAdminClient();
+  const { data, error } = await supabase
+    .from("reports")
+    .insert(row)
+    .select(REPORTS_ALLOWLIST_COLUMNS)
+    .single();
 
-  if (!response.ok) {
-    throw new Error(`Supabase reports insert failed with HTTP ${response.status}`);
+  if (error) {
+    throw new Error(
+      `Supabase reports insert failed${error.code ? ` (${error.code})` : ""}.`
+    );
   }
-
-  const rows = (await response.json()) as ReportSnapshotRecord[];
-  const inserted = rows[0];
-  if (!inserted) {
+  if (!data) {
     throw new Error("Supabase reports insert returned empty representation.");
   }
-  return inserted;
+  return data as ReportSnapshotRecord;
 }
 
 export async function getPublicReportById(
@@ -473,28 +407,20 @@ export async function getPublicReportById(
     return found ? projectPublicReport(found) : null;
   }
 
-  const { url, serviceKey } = getSupabaseServerConfig();
-  const selectCols =
-    "id,catalog_version,pricing_checked_at,sanitized_workloads,engine_result,source_references,created_at";
-  const response = await fetch(
-    `${url}/rest/v1/reports?id=eq.${encodeURIComponent(id)}&select=${selectCols}`,
-    {
-      method: "GET",
-      headers: {
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-      },
-      cache: "no-store",
-    }
-  );
+  const supabase = createSupabaseAdminClient();
+  const { data, error } = await supabase
+    .from("reports")
+    .select(REPORTS_ALLOWLIST_COLUMNS)
+    .eq("id", id)
+    .maybeSingle();
 
-  if (!response.ok) {
-    throw new Error(`Supabase reports query failed with HTTP ${response.status}`);
+  if (error) {
+    throw new Error(
+      `Supabase reports query failed${error.code ? ` (${error.code})` : ""}.`
+    );
   }
 
-  const rows = (await response.json()) as Array<
-    ReportSnapshotRecord & Record<string, unknown>
-  >;
-  const found = rows[0];
-  return found ? projectPublicReport(found) : null;
+  return data
+    ? projectPublicReport(data as ReportSnapshotRecord & Record<string, unknown>)
+    : null;
 }

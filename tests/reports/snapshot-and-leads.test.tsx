@@ -3,7 +3,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import PublicReportPage from "@/app/report/[id]/page";
+import PublicReportPage, {
+  generateMetadata as generatePublicReportMetadata,
+} from "@/app/report/[id]/page";
+import ReportOpenGraphImage from "@/app/report/[id]/opengraph-image";
 import { LeadCaptureForm } from "@/components/meterline/LeadCaptureForm";
 import { PublicReportView } from "@/components/meterline/PublicReportView";
 import { computeReport } from "@/lib/engine";
@@ -469,5 +472,84 @@ describe("/report/[id] public report page & LeadCaptureForm UI", () => {
       );
     });
     expect(screen.queryByText(/Report link emailed/i)).toBeNull();
+  });
+
+  it("emits dynamic OpenGraph & Twitter/X metadata and PNG OG image containing exact savings figures without PII", async () => {
+    const catalog = await loadVerifiedCatalog();
+    const workload: ManualWorkloadFormValues = {
+      offeringId: "anthropic::claude-opus-5-5",
+      taskType: "rag_qa",
+      qualityRequirement: "cheapest_that_works",
+      requestsPerMonth: 200_000,
+      avgInputTokens: 2_000,
+      avgOutputTokens: 500,
+      repeatedPrefixPct: 40,
+      batchEligiblePct: 20,
+      requiresToolCalling: false,
+      requiresStrictJson: false,
+      existingCacheHitPct: 0,
+      existingBatchPct: 0,
+    };
+
+    const report = computeReport(
+      catalog.models,
+      toEngineWorkloads([workload]),
+      buildEngineAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS),
+      "2026-12-20"
+    );
+
+    const row: ReportSnapshotRecord = {
+      ...buildSnapshotInsertRow({
+        catalog: catalog.models,
+        sanitizedWorkloads: buildSanitizedWorkloadSnapshots([workload]),
+        report,
+        runDate: "2026-12-20",
+      }),
+      id: "44444444-4444-4444-8444-444444444444",
+      created_at: "2026-12-20T10:00:00.000Z",
+    };
+
+    setReportsStoreForTests({
+      async insertReport() {
+        return row;
+      },
+      async getReportById(id) {
+        return id === row.id ? row : null;
+      },
+    });
+
+    const meta = await generatePublicReportMetadata({
+      params: Promise.resolve({ id: row.id }),
+    });
+    const monthlySavings = report.totals.display.monthlySavingsUsd;
+    const annualSavings = report.totals.display.annualSavingsUsd;
+
+    expect(String(meta.title)).toContain(monthlySavings);
+    expect(String(meta.description)).toContain(annualSavings);
+    expect(meta.openGraph?.title).toContain(monthlySavings);
+    expect(meta.twitter).toMatchObject({
+      card: "summary_large_image",
+      title: expect.stringContaining(monthlySavings),
+      description: expect.stringContaining(annualSavings),
+    });
+
+    const ogResponse = await ReportOpenGraphImage({
+      params: Promise.resolve({ id: row.id }),
+    });
+    expect(ogResponse.status).toBe(200);
+    expect(ogResponse.headers.get("content-type")).toContain("image/png");
+    const pngBytes = await ogResponse.arrayBuffer();
+    expect(pngBytes.byteLength).toBeGreaterThan(100);
+
+    const missingMeta = await generatePublicReportMetadata({
+      params: Promise.resolve({ id: "55555555-5555-4555-8555-555555555555" }),
+    });
+    expect(String(missingMeta.title)).toContain("Saved LLM Cost Optimization Report");
+
+    const missingOg = await ReportOpenGraphImage({
+      params: Promise.resolve({ id: "55555555-5555-4555-8555-555555555555" }),
+    });
+    expect(missingOg.status).toBe(200);
+    expect(missingOg.headers.get("content-type")).toContain("image/png");
   });
 });

@@ -13,6 +13,10 @@ import {
   setBudgetLedgerForTests,
 } from "@/lib/server/budget-ledger";
 import {
+  setSupabaseAdminClientForTests,
+  type SupabaseAdminClientFactory,
+} from "@/lib/supabase/admin";
+import {
   IntakeProviderError,
   setOpenRouterIntakeCallerForTests,
   type OpenRouterIntakeCaller,
@@ -69,7 +73,7 @@ describe("POST /api/intake — security, validation, budget, injection & fallbac
 
   beforeEach(() => {
     process.env.IP_HASH_SALT = "test-intake-salt";
-    process.env.OPENROUTER_INTAKE_MODEL = "openai/gpt-4.1-mini";
+    process.env.OPENROUTER_INTAKE_MODEL = "openai/gpt-6-luna";
     process.env.OPENROUTER_API_KEY = "sk-or-test-key";
 
     setRateLimiterForTests(async () => ({
@@ -93,6 +97,9 @@ describe("POST /api/intake — security, validation, budget, injection & fallbac
     setRateLimiterForTests(null);
     setBudgetLedgerForTests(null);
     setOpenRouterIntakeCallerForTests(null);
+    setSupabaseAdminClientForTests(null);
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
     if (prevSalt === undefined) delete process.env.IP_HASH_SALT;
     else process.env.IP_HASH_SALT = prevSalt;
@@ -148,13 +155,14 @@ describe("POST /api/intake — security, validation, budget, injection & fallbac
     expect(json.workloads[0].fieldSources.requestsPerMonth).toBe("explicit");
     expect(llmSpy).toHaveBeenCalledTimes(1);
     expect(llmSpy.mock.calls[0]?.[0]).toMatchObject({
-      model: "openai/gpt-4.1-mini",
+      model: "openai/gpt-6-luna",
       temperature: INTAKE_TEMPERATURE,
       maxTokens: INTAKE_MAX_OUTPUT_TOKENS,
       timeoutMs: INTAKE_TIMEOUT_MS,
     });
     expect(settleSpy).toHaveBeenCalledWith(
       expect.objectContaining({
+        reservedMicroUsd: 1_350,
         outcome: "settled",
         actualSpentMicroUsd: 12_000,
       })
@@ -485,44 +493,273 @@ describe("POST /api/intake — security, validation, budget, injection & fallbac
       expect.objectContaining({ outcome: "settled", actualSpentMicroUsd: 11_000 })
     );
 
-    // e) Direct REST settle/release logic adjusts reserved_micro_usd & spent_micro_usd accurately
+    // e) Admin-client settle/release RPC transitions reservation idempotently
     setBudgetLedgerForTests(null);
-    process.env.SUPABASE_URL = "https://example.supabase.co";
-    process.env.SUPABASE_SERVICE_ROLE_KEY = "sb_secret_test_key";
-    let patchBody: Record<string, unknown> | null = null;
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, init) => {
-      if ((init?.method ?? "GET") === "GET") {
-        return new Response(
-          JSON.stringify([{ reserved_micro_usd: 50_000, spent_micro_usd: 100_000 }]),
-          { status: 200, headers: { "Content-Type": "application/json" } }
-        );
-      }
-      patchBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
-      return new Response(null, { status: 204 });
-    });
+    let ledgerState = { reserved_micro_usd: 50_000, spent_micro_usd: 100_000 };
+    const reservationStatuses = new Map<string, string>([
+      ["11111111-1111-4111-8111-111111111111", "reserved"],
+      ["22222222-2222-4222-8222-222222222222", "reserved"],
+    ]);
 
-    await settleOrReleaseDailyBudget({
+    const mockFactory: SupabaseAdminClientFactory = () =>
+      ({
+        rpc: async (
+          fnName: string,
+          rpcParams: {
+            p_reservation_id: string;
+            p_outcome: "settled" | "released" | "kept_conservative";
+            p_actual_spent_micro_usd: number | null;
+          }
+        ) => {
+          expect(fnName).toBe("settle_or_release_daily_budget");
+          const currentStatus = reservationStatuses.get(
+            rpcParams.p_reservation_id
+          );
+          if (currentStatus !== "reserved") {
+            return {
+              data: [
+                {
+                  applied: false,
+                  already_processed: true,
+                  status: currentStatus ?? "not_found",
+                  overrun_micro_usd: 0,
+                  total_reserved_micro_usd: ledgerState.reserved_micro_usd,
+                  total_spent_micro_usd: ledgerState.spent_micro_usd,
+                },
+              ],
+              error: null,
+            };
+          }
+
+          if (rpcParams.p_outcome === "settled") {
+            const spent = rpcParams.p_actual_spent_micro_usd ?? 50_000;
+            ledgerState = {
+              reserved_micro_usd: Math.max(
+                0,
+                ledgerState.reserved_micro_usd - 50_000
+              ),
+              spent_micro_usd: ledgerState.spent_micro_usd + spent,
+            };
+            reservationStatuses.set(rpcParams.p_reservation_id, "settled");
+          } else if (rpcParams.p_outcome === "released") {
+            ledgerState = {
+              reserved_micro_usd: Math.max(
+                0,
+                ledgerState.reserved_micro_usd - 50_000
+              ),
+              spent_micro_usd: ledgerState.spent_micro_usd,
+            };
+            reservationStatuses.set(rpcParams.p_reservation_id, "released");
+          }
+
+          return {
+            data: [
+              {
+                applied: true,
+                already_processed: false,
+                status: rpcParams.p_outcome,
+                overrun_micro_usd: 0,
+                total_reserved_micro_usd: ledgerState.reserved_micro_usd,
+                total_spent_micro_usd: ledgerState.spent_micro_usd,
+              },
+            ],
+            error: null,
+          };
+        },
+      }) as unknown as ReturnType<SupabaseAdminClientFactory>;
+
+    setSupabaseAdminClientForTests(mockFactory);
+
+    const settleRes = await settleOrReleaseDailyBudget({
+      reservationId: "11111111-1111-4111-8111-111111111111",
       utcDay: "2026-12-18",
       reservedMicroUsd: 50_000,
       outcome: "settled",
       actualSpentMicroUsd: 12_000,
     });
-    expect(patchBody).toMatchObject({
-      reserved_micro_usd: 12_000,
+    expect(settleRes.applied).toBe(true);
+    expect(ledgerState).toEqual({
+      reserved_micro_usd: 0,
       spent_micro_usd: 112_000,
     });
 
-    await settleOrReleaseDailyBudget({
+    // Duplicate settlement with same ID is an exact no-op
+    const dupRes = await settleOrReleaseDailyBudget({
+      reservationId: "11111111-1111-4111-8111-111111111111",
+      utcDay: "2026-12-18",
+      reservedMicroUsd: 50_000,
+      outcome: "settled",
+      actualSpentMicroUsd: 12_000,
+    });
+    expect(dupRes.applied).toBe(false);
+    expect(dupRes.alreadyProcessed).toBe(true);
+    expect(ledgerState).toEqual({
+      reserved_micro_usd: 0,
+      spent_micro_usd: 112_000,
+    });
+
+    ledgerState = { reserved_micro_usd: 50_000, spent_micro_usd: 100_000 };
+    const releaseRes = await settleOrReleaseDailyBudget({
+      reservationId: "22222222-2222-4222-8222-222222222222",
       utcDay: "2026-12-18",
       reservedMicroUsd: 50_000,
       outcome: "released",
     });
-    expect(patchBody).toMatchObject({
+    expect(releaseRes.applied).toBe(true);
+    expect(ledgerState).toEqual({
       reserved_micro_usd: 0,
       spent_micro_usd: 100_000,
     });
+  });
 
-    delete process.env.SUPABASE_URL;
-    delete process.env.SUPABASE_SERVICE_ROLE_KEY;
+  it("12. fails closed (503) before reserving budget or calling OpenRouter when intake model is unpermitted, unpriced, or exceeds per-call limit", async () => {
+    const reserveSpy = vi.fn(async () => ({
+      reserved: true,
+      totalReservedMicroUsd: 50_000,
+      capMicroUsd: 5_000_000,
+    }));
+    const llmSpy = vi.fn<OpenRouterIntakeCaller>(async () => ({
+      rawContent: "{}",
+    }));
+    setBudgetLedgerForTests({
+      reserveDailyBudget: reserveSpy,
+      settleOrReleaseBudget: async () => {},
+    });
+    setOpenRouterIntakeCallerForTests(llmSpy);
+
+    const invalidCases = [
+      { modelName: "", expectedReasonCode: "AI_INTAKE_DISABLED" },
+      { modelName: "openai/gpt-4.1-mini", expectedReasonCode: "AI_INTAKE_MISCONFIGURED" },
+      { modelName: "openai/gpt-6.3-astra", expectedReasonCode: "AI_INTAKE_MISCONFIGURED" },
+      {
+        modelName: "groq/meta-llama/llama-3.3-70b-versatile",
+        expectedReasonCode: "AI_INTAKE_MISCONFIGURED",
+      },
+    ];
+
+    for (const { modelName, expectedReasonCode } of invalidCases) {
+      process.env.OPENROUTER_INTAKE_MODEL = modelName;
+      const res = await intakePost(
+        makeIntakeRequest({
+          description: "Support bot handling 100k monthly calls.",
+        })
+      );
+      const json = await res.json();
+      expect(res.status).toBe(503);
+      expect(json.reasonCode).toBe(expectedReasonCode);
+      expect(json.fallbackToManual).toBe(true);
+    }
+
+    expect(reserveSpy).not.toHaveBeenCalled();
+    expect(llmSpy).not.toHaveBeenCalled();
+  });
+
+  it("13. handles real OpenRouter HTTP failures (400/401/403/429/500), empty responses, and out-of-range usage.cost safely via fetch", async () => {
+    setOpenRouterIntakeCallerForTests(null);
+    const catalog = await loadVerifiedCatalog();
+    const firstId = catalog.models[0]!.id;
+
+    const settleCalls: Array<{
+      outcome: string;
+      actualSpentMicroUsd?: number;
+    }> = [];
+
+    setBudgetLedgerForTests({
+      reserveDailyBudget: async () => ({
+        reserved: true,
+        totalReservedMicroUsd: 1_350,
+        capMicroUsd: 5_000_000,
+      }),
+      settleOrReleaseBudget: async (params) => {
+        settleCalls.push({
+          outcome: params.outcome,
+          actualSpentMicroUsd: params.actualSpentMicroUsd,
+        });
+      },
+    });
+
+    const httpErrorCases = [
+      { httpStatus: 400, expectedStatus: 502, expectedReason: "BAD_REQUEST" },
+      { httpStatus: 401, expectedStatus: 503, expectedReason: "AUTH_FAILED" },
+      { httpStatus: 403, expectedStatus: 503, expectedReason: "AUTH_FAILED" },
+      { httpStatus: 429, expectedStatus: 503, expectedReason: "RATE_LIMITED" },
+      { httpStatus: 500, expectedStatus: 503, expectedReason: "UPSTREAM_5XX" },
+    ];
+
+    for (const c of httpErrorCases) {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(JSON.stringify({ error: "fail" }), { status: c.httpStatus }))
+      );
+      const res = await intakePost(
+        makeIntakeRequest({ description: "Support triage agent running 150k monthly requests." })
+      );
+      const json = await res.json();
+      expect(res.status).toBe(c.expectedStatus);
+      expect(json.reasonCode).toBe(c.expectedReason);
+      expect(json.fallbackToManual).toBe(true);
+      expect(res.headers.get("X-Request-Id")).toBeTruthy();
+    }
+    expect(settleCalls.every((s) => s.outcome === "kept_conservative")).toBe(true);
+
+    // Empty LLM message content degrades cleanly & keeps conservative lock
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({ choices: [{ message: { content: "   " } }] }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+    const emptyRes = await intakePost(
+      makeIntakeRequest({ description: "Support triage agent running 150k monthly requests." })
+    );
+    expect(emptyRes.status).toBe(502);
+
+    // Out-of-range usage.cost ($99 > $50 ceiling) must NOT pass 99_000_000 to settleOrReleaseDailyBudget;
+    // falls back cleanly to conservative reserve (actualSpentMicroUsd omitted)
+    settleCalls.length = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              { message: { content: JSON.stringify({ workloads: [buildValidWorkloadJson(firstId)] }) } },
+            ],
+            usage: { cost: 99 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+    const oversizedRes = await intakePost(
+      makeIntakeRequest({ description: "Support triage agent running 150k monthly requests." })
+    );
+    expect(oversizedRes.status).toBe(200);
+    expect(settleCalls).toEqual([{ outcome: "settled", actualSpentMicroUsd: undefined }]);
+
+    // Valid usage.cost (0.0012 USD -> 1,200 micro-USD) settles exact actual cost
+    settleCalls.length = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              { message: { content: JSON.stringify({ workloads: [buildValidWorkloadJson(firstId)] }) } },
+            ],
+            usage: { cost: 0.0012 },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      )
+    );
+    const validCostRes = await intakePost(
+      makeIntakeRequest({ description: "Support triage agent running 150k monthly requests." })
+    );
+    expect(validCostRes.status).toBe(200);
+    expect(settleCalls).toEqual([{ outcome: "settled", actualSpentMicroUsd: 1_200 }]);
   });
 });

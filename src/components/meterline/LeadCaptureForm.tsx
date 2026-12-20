@@ -9,15 +9,20 @@ import {
 interface LeadCaptureFormProps {
   reportId: string;
   reportUrl: string;
+  defaultPurpose?: LeadCaptureInput["purpose"];
 }
 
-export function LeadCaptureForm({ reportId, reportUrl }: LeadCaptureFormProps) {
+export function LeadCaptureForm({
+  reportId,
+  reportUrl,
+  defaultPurpose = "save_report",
+}: LeadCaptureFormProps) {
   const [email, setEmail] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [role, setRole] = useState<string>("");
   const [monthlySpendBand, setMonthlySpendBand] = useState<string>("");
   const [purpose, setPurpose] =
-    useState<LeadCaptureInput["purpose"]>("save_report");
+    useState<LeadCaptureInput["purpose"]>(defaultPurpose);
   const [consentTransactional, setConsentTransactional] = useState(false);
 
   const [isSubmitting, setIsSubmitting] = useState(false);

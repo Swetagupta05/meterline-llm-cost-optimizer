@@ -7,7 +7,7 @@ flowchart LR
   User["Visitor Browser (Next.js App Router + Tailwind CSS)"]
   IntakeAPI["POST /api/intake (Zod + IP Limit + $5/day Atomic Budget)"]
   CalculateAPI["POST /api/calculate (Optional Stateless Compute + Coarse Fallback Limit)"]
-  ReportsAPI["POST /api/reports & GET /report/[id] (Snapshot Save + Allowlist Read)"]
+  ReportsAPI["POST /api/reports & GET /report/[id] + opengraph-image"]
   LeadsAPI["POST /api/leads (Zod + IP/Email/Report Limits + Daily Cap)"]
   OpenRouter["OpenRouter API"]
   Engine["Pure TypeScript Engine (computeReport, No DB or LLM)"]
@@ -16,7 +16,7 @@ flowchart LR
   ReportsTable["reports Table"]
   LeadsTable["leads Table"]
   RateLimitsTable["rate_limits + check_and_increment_rate_limit"]
-  BudgetLedgerTable["budget_ledger + reserve_daily_llm_budget"]
+  BudgetLedgerTable["budget_ledger + budget_reservations + v2/settle RPCs"]
   Resend["Resend Transactional Email"]
 
   User -->|Local Calc| Engine
@@ -53,11 +53,11 @@ flowchart LR
 
 ### 2. Server-Side Architecture
 - Next.js Route Handlers isolate all privileged credentials (`OPENROUTER_API_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `IP_HASH_SALT`).
-- **`POST /api/intake`**: Fail-closed Postgres rate limiting (`5 req / 60s`, fallback `1`), `8 KB` cap, `10..2,000` char `.strict()` Zod body validation, atomic `$5.00/day` budget reservation (`reserve_daily_llm_budget`), XML-delimited untrusted input isolation, pinned `OPENROUTER_INTAKE_MODEL` (`temperature: 0`, `1,200` max tokens, `12s` timeout), `.strict()` response schema validation, verified-catalog ID reconciliation, zero raw-text logging, and manual-form fallback JSON on every failure path.
+- **`POST /api/intake`**: Fail-closed Postgres rate limiting (`5 req / 60s`, fallback `1`), `8 KB` cap, `10..2,000` char `.strict()` Zod body validation, fail-closed verified intake model pricing guard (`resolveVerifiedIntakeModelPolicy` enforcing `PERMITTED_INTAKE_MODEL_CATALOG_IDS`, non-expiry, and `<= $0.10/call` reserve), atomic `$5.00/day` UUID-idempotent budget reservation (`reserve_daily_llm_budget_v2` + settled/released/conservative outcome via `settle_or_release_daily_budget`), XML-delimited untrusted input isolation, `temperature: 0`, `1,200` max tokens, `12s` timeout, `.strict()` response schema validation, zero raw-text logging, and manual-form fallback JSON on every failure path.
 - **`GET /api/health`**: Returns booleans only indicating whether expected server environment variables are present and Supabase Postgres is reachable (never exposes values or hostnames).
 - **`POST /api/calculate`**: Optional stateless compute endpoint protected first by Postgres per-IP limiting, failing open to a coarse in-memory limiter if the DB is unavailable. Runs shared Zod validation and `computeReport`.
-- **`POST /api/reports`**: Fail-closed Postgres rate limiting + snapshot save route. Validates inputs via Zod, recomputes strictly server-side via `computeReport` (never trusting client totals), builds an immutable UUID v4 snapshot (`sanitized_workloads`, `EngineAssumptions`, `runDate`, `engineVersion`, `catalogVersion`/hash, `checkedAt` dates, and serialized results), and writes to `public.reports` using `SUPABASE_SERVICE_ROLE_KEY`.
-- **`GET /report/[id]`**: Server Component validating UUID v4 format (`404` otherwise), querying allowlisted snapshot columns, passing data through `projectPublicReport` (never calling `computeReport` again so snapshots remain immutable if defaults change), emitting `noindex` + static Open Graph/Twitter meta tags.
+- **`POST /api/reports`**: Fail-closed Postgres rate limiting + snapshot save route. Validates inputs via Zod, recomputes strictly server-side via `computeReport` (never trusting client totals), builds an immutable UUID v4 snapshot (`sanitized_workloads`, `EngineAssumptions`, `runDate`, `engineVersion`, `catalogVersion`/hash, `checkedAt` dates, and serialized results), and writes to `public.reports` via `@supabase/supabase-js` admin client (`SUPABASE_SERVICE_ROLE_KEY`).
+- **`GET /report/[id]` & `opengraph-image.tsx`**: Server Component validating UUID v4 format (`404` otherwise), querying allowlisted snapshot columns, passing data through `projectPublicReport` (never calling `computeReport` again so snapshots remain immutable if defaults change), and emitting `noindex` + dynamic OpenGraph/Twitter `summary_large_image` metadata and a `1200x630` PNG OG card containing sanitized savings figures.
 - **`POST /api/leads`**: Validates `LeadCaptureSchema` (requiring `consentTransactional: true`), rate-limits (`5 req / 600s` fail-closed), persists to `public.leads`, deduplicates `(report_id, email)`, and calls Resend with only the report link (never raw workload data). If email delivery fails, the lead row is retained (`email_status = 'failed'`) and HTTP `502` surfaces an honest error without claiming success.
 
 ### 3. Catalogue & Import Workflow (Stage 01)
@@ -96,7 +96,9 @@ flowchart LR
 - Migrations live in `supabase/migrations/`:
   - `0001_stage01_catalog.sql`: Initial tables (`catalog_snapshots`, `canonical_models`, `model_offerings`, `pricing_rules`, `benchmark_results`, `prompt_guidelines`, `staging_import_runs`) with RLS enabled.
   - `0002_catalog_schema_alignment.sql`: Additive idempotent alignment adding `is_open_weight`, `endpoint_name`, `endpoint_tag`, `service_tier`, `quantization`, multi-tier uniqueness index on `model_offerings`, separated batch/reasoning/non-token pricing columns on `pricing_rules`, and `model_version` on `benchmark_results`.
-  - `0003_reports_leads_security.sql`: Prepared migration for `reports`, `leads`, `rate_limits`, and `budget_ledger` with deny-all `anon` RLS policies and atomic Postgres RPCs (see `docs/SECURITY.md`). `TODO(user):` Apply migrations and verify live Supabase deployment on Day 5.
+  - `0003_reports_leads_security.sql`: Adds `reports`, `leads`, `rate_limits`, and `budget_ledger` with deny-all `anon`/`authenticated` RLS policies and atomic Postgres RPCs (`check_and_increment_rate_limit`, `reserve_daily_llm_budget`).
+  - `0004_rpc_service_role_grants.sql`: Explicitly revokes `PUBLIC`/`anon`/`authenticated` execute grants and grants `service_role` execute permissions on `0003` RPCs.
+  - `0005_budget_idempotency.sql`: Adds `budget_reservations`, `reserve_daily_llm_budget_v2`, and `settle_or_release_daily_budget` separating outstanding `reserved_micro_usd` from cumulative `spent_micro_usd`, enforcing `spent + reserved + new <= 5_000_000`, duplicate/terminal UUID barriers, `$50.00` SQL settlement cap, and `service_role`-only grants. *(Awaiting human-approved execution against live Supabase per `docs/DEPLOY.md`.)*
 
 ### 9. External Data Sources & Known Limitations
 - **Public discovery**: `GET https://openrouter.ai/api/v1/models` and `/api/v1/models/:id/endpoints` (router/hosted candidate rates; not guaranteed direct-provider rates).

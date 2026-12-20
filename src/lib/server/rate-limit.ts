@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -53,58 +54,32 @@ function requireIpHashSalt(): string {
   return salt;
 }
 
-function getSupabaseServerConfig(): {
-  url: string;
-  serviceKey: string;
-} {
-  const url = process.env.SUPABASE_URL?.trim();
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !serviceKey) {
-    throw new Error(
-      "Server rate limiter unavailable: SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY is missing."
-    );
-  }
-  return { url: url.replace(/\/+$/, ""), serviceKey };
-}
-
 async function postgresRpcRateLimit(params: {
   ipHash: string;
   routeKey: string;
   windowSeconds: number;
   maxRequests: number;
 }): Promise<RateLimitResult> {
-  const { url, serviceKey } = getSupabaseServerConfig();
-  const response = await fetch(
-    `${url}/rest/v1/rpc/check_and_increment_rate_limit`,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        apikey: serviceKey,
-        Authorization: `Bearer ${serviceKey}`,
-      },
-      body: JSON.stringify({
-        p_ip_hash: params.ipHash,
-        p_route_key: params.routeKey,
-        p_window_seconds: params.windowSeconds,
-        p_max_requests: params.maxRequests,
-      }),
-      cache: "no-store",
-    }
-  );
+  const supabase = createSupabaseAdminClient();
+  const { data, error } = await supabase.rpc("check_and_increment_rate_limit", {
+    p_ip_hash: params.ipHash,
+    p_route_key: params.routeKey,
+    p_window_seconds: params.windowSeconds,
+    p_max_requests: params.maxRequests,
+  });
 
-  if (!response.ok) {
+  if (error) {
     throw new Error(
-      `Postgres rate-limit RPC failed with HTTP ${response.status}`
+      `Postgres rate-limit RPC failed${error.code ? ` (${error.code})` : ""}.`
     );
   }
 
-  const rows = (await response.json()) as Array<{
+  const rows = data as Array<{
     allowed: boolean;
     current_count: number;
     reset_at: string;
-  }>;
-  const row = rows[0];
+  }> | null;
+  const row = rows?.[0];
   if (!row) {
     throw new Error("Postgres rate-limit RPC returned empty result.");
   }
@@ -199,10 +174,28 @@ export async function enforcePerIpRateLimit(
 }
 
 // Coarse in-memory fallback limiter used ONLY by the optional stateless /api/calculate route.
+const MAX_IN_MEMORY_BUCKETS = 5_000;
 const inMemoryBuckets = new Map<string, { count: number; expiresAt: number }>();
 
 export function resetInMemoryRateLimiterForTests(): void {
   inMemoryBuckets.clear();
+}
+
+export function getInMemoryRateLimiterSizeForTests(): number {
+  return inMemoryBuckets.size;
+}
+
+function pruneInMemoryBuckets(now: number): void {
+  for (const [key, entry] of inMemoryBuckets.entries()) {
+    if (entry.expiresAt <= now) {
+      inMemoryBuckets.delete(key);
+    }
+  }
+  while (inMemoryBuckets.size >= MAX_IN_MEMORY_BUCKETS) {
+    const oldestKey = inMemoryBuckets.keys().next().value;
+    if (oldestKey === undefined) break;
+    inMemoryBuckets.delete(oldestKey);
+  }
 }
 
 export function checkCoarseInMemoryRateLimit(
@@ -220,6 +213,9 @@ export function checkCoarseInMemoryRateLimit(
   const existing = inMemoryBuckets.get(bucketKey);
 
   if (!existing || existing.expiresAt <= now) {
+    if (inMemoryBuckets.size >= MAX_IN_MEMORY_BUCKETS) {
+      pruneInMemoryBuckets(now);
+    }
     const expiresAt = now + windowMs;
     inMemoryBuckets.set(bucketKey, { count: 1, expiresAt });
     return {

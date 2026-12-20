@@ -8,10 +8,13 @@ import { computeReport } from "@/lib/engine";
 import { loadVerifiedCatalog } from "@/lib/pricing/load-verified-catalog";
 import { setLeadsStoreForTests, type LeadRowRecord } from "@/lib/server/leads-store";
 import {
+  checkCoarseInMemoryRateLimit,
   extractTrustedClientIp,
+  getInMemoryRateLimiterSizeForTests,
   resetInMemoryRateLimiterForTests,
   setRateLimiterForTests,
 } from "@/lib/server/rate-limit";
+import { resolveSafeAppOrigin } from "@/lib/server/http";
 import {
   getPublicReportById,
   projectPublicReport,
@@ -629,5 +632,82 @@ describe("Phase A security, validation, trusted IP, and leads rate limits", () =
       assumptions: DEFAULT_EDITABLE_ASSUMPTIONS,
     });
     expect(equal.success).toBe(true);
+  });
+
+  it("rejects non-JSON Content-Type (415), bounds in-memory fallback bucket growth, validates app origin, and distinguishes health states", async () => {
+    // 1. Unsupported Media Type (415) on calculate/reports/leads
+    const calc415 = await postCalculate(
+      new Request("http://localhost/api/calculate", {
+        method: "POST",
+        headers: {
+          "Content-Type": "text/plain",
+          "x-vercel-forwarded-for": "198.51.100.77",
+        },
+        body: JSON.stringify({ workloads: [VALID_WORKLOAD], assumptions: DEFAULT_EDITABLE_ASSUMPTIONS }),
+      })
+    );
+    expect(calc415.status).toBe(415);
+    expect(calc415.headers.get("X-Request-Id")).toBeTruthy();
+
+    const reports415 = await postReports(
+      new Request("http://localhost/api/reports", {
+        method: "POST",
+        headers: {
+          "Content-Type": "multipart/form-data",
+          "x-vercel-forwarded-for": "198.51.100.77",
+        },
+        body: "{}",
+      })
+    );
+    expect(reports415.status).toBe(415);
+
+    // 2. Coarse in-memory bucket capacity cap prevents unbounded memory growth
+    resetInMemoryRateLimiterForTests();
+    for (let i = 0; i < 5_100; i += 1) {
+      checkCoarseInMemoryRateLimit(
+        new Request("http://localhost/api/calculate", {
+          headers: { "x-vercel-forwarded-for": `10.0.${Math.floor(i / 256)}.${i % 256}` },
+        }),
+        { routeKey: "cap_test", windowSeconds: 60, maxRequests: 10 }
+      );
+    }
+    expect(getInMemoryRateLimiterSizeForTests()).toBeLessThanOrEqual(5_000);
+    resetInMemoryRateLimiterForTests();
+
+    // 3. Safe app origin validation rejects javascript: or malformed NEXT_PUBLIC_APP_URL
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "javascript:alert(1)");
+    expect(resolveSafeAppOrigin("https://meterline.example.com/api/leads")).toBe(
+      "https://meterline.example.com"
+    );
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://prod.meterline.app/subpath/");
+    expect(resolveSafeAppOrigin("https://localhost:3000/api/leads")).toBe(
+      "https://prod.meterline.app"
+    );
+    vi.unstubAllEnvs();
+
+    // 4. Health readiness state distinctions without exposing internals
+    vi.stubEnv("SUPABASE_URL", "https://secret-ref.supabase.co");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "sb_secret_canary_value");
+    vi.stubEnv("IP_HASH_SALT", "unit-test-ip-salt");
+    setHealthDbPingForTests(async () => false);
+    const degradedDb = await getHealth();
+    expect(degradedDb.status).toBe(503);
+    const degradedDbJson = (await degradedDb.json()) as {
+      ok: boolean;
+      appReady: boolean;
+      status: string;
+    };
+    expect(degradedDbJson.appReady).toBe(true);
+    expect(degradedDbJson.ok).toBe(false);
+    expect(degradedDbJson.status).toBe("degraded_dependencies");
+    expect(degradedDb.headers.get("X-Request-Id")).toBeTruthy();
+
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    setHealthDbPingForTests(async () => true);
+    const degradedCfg = await getHealth();
+    expect(degradedCfg.status).toBe(503);
+    const degradedCfgJson = (await degradedCfg.json()) as { status: string };
+    expect(degradedCfgJson.status).toBe("degraded_config");
+    vi.unstubAllEnvs();
   });
 });

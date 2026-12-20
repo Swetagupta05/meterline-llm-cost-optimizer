@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { computeReport } from "@/lib/engine";
 import { loadVerifiedCatalog } from "@/lib/pricing/load-verified-catalog";
+import { parseBoundedJsonRequest } from "@/lib/server/http";
+import {
+  attachRequestId,
+  createRequestId,
+  logServerEvent,
+} from "@/lib/server/logger";
 import { enforcePerIpRateLimit } from "@/lib/server/rate-limit";
 import {
   buildSanitizedWorkloadSnapshots,
@@ -19,6 +25,9 @@ const RATE_LIMIT_WINDOW_SECONDS = 60;
 const RATE_LIMIT_MAX_REQUESTS = 20;
 
 export async function POST(request: Request) {
+  const startedAt = performance.now();
+  const requestId = createRequestId();
+
   try {
     let rateResult;
     try {
@@ -27,73 +36,83 @@ export async function POST(request: Request) {
         windowSeconds: RATE_LIMIT_WINDOW_SECONDS,
         maxRequests: RATE_LIMIT_MAX_REQUESTS,
       });
-    } catch (err) {
-      console.error("POST /api/reports rate-limit unavailable:", err);
-      return NextResponse.json(
-        {
-          error:
-            "Snapshot database and rate limiter are unavailable. Unable to save report snapshot.",
-        },
-        { status: 503 }
+    } catch {
+      logServerEvent({
+        level: "error",
+        requestId,
+        route: "/api/reports",
+        operation: "rate_limit",
+        status: 503,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "rate_limit_unavailable",
+        providerCategory: "supabase",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          {
+            error:
+              "Snapshot database and rate limiter are unavailable. Unable to save report snapshot.",
+          },
+          { status: 503 }
+        ),
+        requestId
       );
     }
 
     if (!rateResult.allowed) {
-      return NextResponse.json(
-        {
-          error: "Too many report save requests. Please wait before retrying.",
-          resetAt: rateResult.resetAt,
-        },
-        {
-          status: 429,
-          headers: {
-            "Retry-After": String(rateResult.retryAfterSeconds),
+      logServerEvent({
+        level: "warn",
+        requestId,
+        route: "/api/reports",
+        operation: "rate_limit",
+        status: 429,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "rate_limited",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          {
+            error: "Too many report save requests. Please wait before retrying.",
+            resetAt: rateResult.resetAt,
           },
-        }
+          {
+            status: 429,
+            headers: {
+              "Retry-After": String(rateResult.retryAfterSeconds),
+            },
+          }
+        ),
+        requestId
       );
     }
 
-    const contentLength = request.headers.get("content-length");
-    if (contentLength && Number(contentLength) > MAX_BODY_BYTES) {
-      return NextResponse.json(
-        { error: "Request payload exceeds 32 KB limit." },
-        { status: 413 }
-      );
-    }
-
-    const rawBody = await request.text();
-    if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
-      return NextResponse.json(
-        { error: "Request payload exceeds 32 KB limit." },
-        { status: 413 }
-      );
-    }
-
-    let body: unknown;
-    try {
-      body = JSON.parse(rawBody);
-    } catch {
-      return NextResponse.json(
-        { error: "Malformed JSON request body." },
-        { status: 400 }
-      );
+    const bodyResult = await parseBoundedJsonRequest(request, {
+      maxBytes: MAX_BODY_BYTES,
+      maxBytesLabel: "32 KB",
+      requestId,
+    });
+    if (!bodyResult.ok) {
+      return bodyResult.response;
     }
 
     const catalog = await loadVerifiedCatalog();
     const allowedIds = new Set(catalog.models.map((m) => m.id));
     const schema = createCalculateReportSchema(allowedIds);
-    const parsed = schema.safeParse(body);
+    const parsed = schema.safeParse(bodyResult.data);
 
     if (!parsed.success) {
-      return NextResponse.json(
-        {
-          error: "Workload or assumptions validation failed.",
-          issues: parsed.error.issues.map((issue) => ({
-            path: issue.path.join("."),
-            message: issue.message,
-          })),
-        },
-        { status: 400 }
+      return attachRequestId(
+        NextResponse.json(
+          {
+            error: "Workload or assumptions validation failed.",
+            issues: parsed.error.issues.map((issue) => ({
+              path: issue.path.join("."),
+              message: issue.message,
+            })),
+          },
+          { status: 400 }
+        ),
+        requestId
       );
     }
 
@@ -121,36 +140,72 @@ export async function POST(request: Request) {
     let saved;
     try {
       saved = await saveReportSnapshot(snapshotRow);
-    } catch (err) {
-      console.error("POST /api/reports snapshot insert failed:", err);
-      return NextResponse.json(
-        {
-          error:
-            "Failed to persist report snapshot to database. No public link was created.",
-        },
-        { status: 503 }
+    } catch {
+      logServerEvent({
+        level: "error",
+        requestId,
+        route: "/api/reports",
+        operation: "save_snapshot",
+        status: 503,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "db_insert_failed",
+        providerCategory: "supabase",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          {
+            error:
+              "Failed to persist report snapshot to database. No public link was created.",
+          },
+          { status: 503 }
+        ),
+        requestId
       );
     }
 
-    return NextResponse.json(
-      {
-        reportId: saved.id,
-        reportUrl: `/report/${saved.id}`,
-        createdAt: saved.created_at,
-        catalogVersion: saved.catalog_version,
-        engineVersion: saved.engine_result.engineVersion,
-        catalogHash: saved.engine_result.catalogHash,
-        runDate,
-        report: serializeEngineReport(report),
-        sanitizedWorkloads,
-      },
-      { status: 201 }
+    logServerEvent({
+      level: "info",
+      requestId,
+      route: "/api/reports",
+      operation: "save_snapshot",
+      status: 201,
+      durationMs: performance.now() - startedAt,
+      providerCategory: "supabase",
+    });
+
+    return attachRequestId(
+      NextResponse.json(
+        {
+          reportId: saved.id,
+          reportUrl: `/report/${saved.id}`,
+          createdAt: saved.created_at,
+          catalogVersion: saved.catalog_version,
+          engineVersion: saved.engine_result.engineVersion,
+          catalogHash: saved.engine_result.catalogHash,
+          runDate,
+          report: serializeEngineReport(report),
+          sanitizedWorkloads,
+        },
+        { status: 201 }
+      ),
+      requestId
     );
-  } catch (err) {
-    console.error("POST /api/reports error:", err);
-    return NextResponse.json(
-      { error: "Failed to save cost optimization report snapshot." },
-      { status: 500 }
+  } catch {
+    logServerEvent({
+      level: "error",
+      requestId,
+      route: "/api/reports",
+      operation: "unhandled_exception",
+      status: 500,
+      durationMs: performance.now() - startedAt,
+      errorCategory: "internal_error",
+    });
+    return attachRequestId(
+      NextResponse.json(
+        { error: "Failed to save cost optimization report snapshot." },
+        { status: 500 }
+      ),
+      requestId
     );
   }
 }

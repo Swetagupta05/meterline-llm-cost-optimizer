@@ -1,9 +1,18 @@
 import { NextResponse } from "next/server";
 import {
+  parseBoundedJsonRequest,
+  resolveSafeAppOrigin,
+} from "@/lib/server/http";
+import {
   findExistingLead,
   updateLeadEmailStatus,
   upsertLeadRecord,
 } from "@/lib/server/leads-store";
+import {
+  attachRequestId,
+  createRequestId,
+  logServerEvent,
+} from "@/lib/server/logger";
 import {
   enforceKeyedRateLimit,
   enforcePerIpRateLimit,
@@ -32,6 +41,9 @@ function getDailySendCap(): number {
 }
 
 export async function POST(request: Request) {
+  const startedAt = performance.now();
+  const requestId = createRequestId();
+
   try {
     // 1. Per-IP rate limit (strict trusted x-vercel-forwarded-for or shared fallback bucket; fail closed)
     let ipRate;
@@ -42,68 +54,79 @@ export async function POST(request: Request) {
         maxRequests: IP_MAX_REQUESTS,
         fallbackMaxRequests: 2,
       });
-    } catch (err) {
-      console.error("POST /api/leads rate-limit unavailable:", err);
-      return NextResponse.json(
-        {
-          error:
-            "Lead capture database and rate limiter are unavailable. Please try again later.",
-        },
-        { status: 503 }
+    } catch {
+      logServerEvent({
+        level: "error",
+        requestId,
+        route: "/api/leads",
+        operation: "ip_rate_limit",
+        status: 503,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "rate_limit_unavailable",
+        providerCategory: "supabase",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          {
+            error:
+              "Lead capture database and rate limiter are unavailable. Please try again later.",
+          },
+          { status: 503 }
+        ),
+        requestId
       );
     }
 
     if (!ipRate.allowed) {
-      return NextResponse.json(
-        {
-          error: "Too many email requests from this IP. Please wait before retrying.",
-          resetAt: ipRate.resetAt,
-        },
-        {
-          status: 429,
-          headers: { "Retry-After": String(ipRate.retryAfterSeconds) },
-        }
+      logServerEvent({
+        level: "warn",
+        requestId,
+        route: "/api/leads",
+        operation: "ip_rate_limit",
+        status: 429,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "ip_rate_limited",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          {
+            error:
+              "Too many email requests from this IP. Please wait before retrying.",
+            resetAt: ipRate.resetAt,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(ipRate.retryAfterSeconds) },
+          }
+        ),
+        requestId
       );
     }
 
-    // 2. Payload size cap (8 KB)
-    const contentLength = request.headers.get("content-length");
-    if (contentLength && Number(contentLength) > MAX_BODY_BYTES) {
-      return NextResponse.json(
-        { error: "Request payload exceeds 8 KB limit." },
-        { status: 413 }
-      );
+    // 2. Content-Type, 8 KB payload cap, and JSON parse
+    const bodyResult = await parseBoundedJsonRequest(request, {
+      maxBytes: MAX_BODY_BYTES,
+      maxBytesLabel: "8 KB",
+      requestId,
+    });
+    if (!bodyResult.ok) {
+      return bodyResult.response;
     }
 
-    const rawBody = await request.text();
-    if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
-      return NextResponse.json(
-        { error: "Request payload exceeds 8 KB limit." },
-        { status: 413 }
-      );
-    }
-
-    let body: unknown;
-    try {
-      body = JSON.parse(rawBody);
-    } catch {
-      return NextResponse.json(
-        { error: "Malformed JSON request body." },
-        { status: 400 }
-      );
-    }
-
-    const parsed = LeadCaptureSchema.safeParse(body);
+    const parsed = LeadCaptureSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
-      return NextResponse.json(
-        {
-          error: "Lead submission validation failed.",
-          issues: parsed.error.issues.map((issue) => ({
-            path: issue.path.join("."),
-            message: issue.message,
-          })),
-        },
-        { status: 400 }
+      return attachRequestId(
+        NextResponse.json(
+          {
+            error: "Lead submission validation failed.",
+            issues: parsed.error.issues.map((issue) => ({
+              path: issue.path.join("."),
+              message: issue.message,
+            })),
+          },
+          { status: 400 }
+        ),
+        requestId
       );
     }
 
@@ -134,39 +157,75 @@ export async function POST(request: Request) {
         windowSeconds: REPORT_WINDOW_SECONDS,
         maxRequests: REPORT_MAX_REQUESTS,
       });
-    } catch (err) {
-      console.error("POST /api/leads email/report limit error:", err);
-      return NextResponse.json(
-        { error: "Lead rate limiter service is unavailable." },
-        { status: 503 }
+    } catch {
+      logServerEvent({
+        level: "error",
+        requestId,
+        route: "/api/leads",
+        operation: "keyed_rate_limit",
+        status: 503,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "rate_limit_unavailable",
+        providerCategory: "supabase",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Lead rate limiter service is unavailable." },
+          { status: 503 }
+        ),
+        requestId
       );
     }
 
     if (!emailRate.allowed) {
-      return NextResponse.json(
-        {
-          error:
-            "Per-email hourly limit (3/hour) reached. Please wait before requesting another email.",
-          resetAt: emailRate.resetAt,
-        },
-        {
-          status: 429,
-          headers: { "Retry-After": String(emailRate.retryAfterSeconds) },
-        }
+      logServerEvent({
+        level: "warn",
+        requestId,
+        route: "/api/leads",
+        operation: "email_rate_limit",
+        status: 429,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "email_rate_limited",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          {
+            error:
+              "Per-email hourly limit (3/hour) reached. Please wait before requesting another email.",
+            resetAt: emailRate.resetAt,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(emailRate.retryAfterSeconds) },
+          }
+        ),
+        requestId
       );
     }
 
     if (!reportRate.allowed) {
-      return NextResponse.json(
-        {
-          error:
-            "Too many email requests for this report link. Please copy the link directly.",
-          resetAt: reportRate.resetAt,
-        },
-        {
-          status: 429,
-          headers: { "Retry-After": String(reportRate.retryAfterSeconds) },
-        }
+      logServerEvent({
+        level: "warn",
+        requestId,
+        route: "/api/leads",
+        operation: "report_rate_limit",
+        status: 429,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "report_rate_limited",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          {
+            error:
+              "Too many email requests for this report link. Please copy the link directly.",
+            resetAt: reportRate.resetAt,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(reportRate.retryAfterSeconds) },
+          }
+        ),
+        requestId
       );
     }
 
@@ -174,24 +233,37 @@ export async function POST(request: Request) {
     let report;
     try {
       report = await getPublicReportById(reportId);
-    } catch (err) {
-      console.error("POST /api/leads report lookup error:", err);
-      return NextResponse.json(
-        { error: "Failed to verify report snapshot in database." },
-        { status: 503 }
+    } catch {
+      logServerEvent({
+        level: "error",
+        requestId,
+        route: "/api/leads",
+        operation: "report_lookup",
+        status: 503,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "db_lookup_failed",
+        providerCategory: "supabase",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Failed to verify report snapshot in database." },
+          { status: 503 }
+        ),
+        requestId
       );
     }
 
     if (!report) {
-      return NextResponse.json(
-        { error: "Referenced report snapshot was not found." },
-        { status: 404 }
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Referenced report snapshot was not found." },
+          { status: 404 }
+        ),
+        requestId
       );
     }
 
-    const appOrigin = (
-      process.env.NEXT_PUBLIC_APP_URL?.trim() || new URL(request.url).origin
-    ).replace(/\/+$/, "");
+    const appOrigin = resolveSafeAppOrigin(request.url);
     const reportPath = `/report/${reportId}`;
     const fullReportUrl = `${appOrigin}${reportPath}`;
 
@@ -199,24 +271,39 @@ export async function POST(request: Request) {
     let existing;
     try {
       existing = await findExistingLead(reportId, normalizedEmail);
-    } catch (err) {
-      console.error("POST /api/leads lookup failed:", err);
-      return NextResponse.json(
-        { error: "Failed to record lead in database." },
-        { status: 503 }
+    } catch {
+      logServerEvent({
+        level: "error",
+        requestId,
+        route: "/api/leads",
+        operation: "lead_lookup",
+        status: 503,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "db_lookup_failed",
+        providerCategory: "supabase",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Failed to record lead in database." },
+          { status: 503 }
+        ),
+        requestId
       );
     }
 
     if (existing && existing.email_status === "sent") {
-      return NextResponse.json(
-        {
-          saved: true,
-          emailSent: true,
-          deduplicated: true,
-          reportUrl: reportPath,
-          message: `Report link was already sent to ${normalizedEmail}.`,
-        },
-        { status: 200 }
+      return attachRequestId(
+        NextResponse.json(
+          {
+            saved: true,
+            emailSent: true,
+            deduplicated: true,
+            reportUrl: reportPath,
+            message: `Report link was already sent to ${normalizedEmail}.`,
+          },
+          { status: 200 }
+        ),
+        requestId
       );
     }
 
@@ -233,11 +320,23 @@ export async function POST(request: Request) {
         email_status: "pending",
         email_error: null,
       });
-    } catch (err) {
-      console.error("POST /api/leads insert failed:", err);
-      return NextResponse.json(
-        { error: "Failed to save lead in database." },
-        { status: 503 }
+    } catch {
+      logServerEvent({
+        level: "error",
+        requestId,
+        route: "/api/leads",
+        operation: "lead_upsert",
+        status: 503,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "db_upsert_failed",
+        providerCategory: "supabase",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          { error: "Failed to save lead in database." },
+          { status: 503 }
+        ),
+        requestId
       );
     }
 
@@ -252,39 +351,64 @@ export async function POST(request: Request) {
         windowSeconds: 86_400,
         maxRequests: dailyCap,
       });
-    } catch (err) {
-      console.error("POST /api/leads daily cap check failed:", err);
+    } catch {
+      logServerEvent({
+        level: "error",
+        requestId,
+        route: "/api/leads",
+        operation: "daily_send_cap",
+        status: 503,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "quota_unavailable",
+        providerCategory: "supabase",
+      });
       await updateLeadEmailStatus(
         leadRow.id,
         "failed",
         "Daily quota service unavailable"
       ).catch(() => {});
-      return NextResponse.json(
-        {
-          saved: true,
-          emailSent: false,
-          reportUrl: reportPath,
-          error:
-            "Your request was saved, but the email quota service is unavailable. Please copy your report link directly below.",
-        },
-        { status: 503 }
+      return attachRequestId(
+        NextResponse.json(
+          {
+            saved: true,
+            emailSent: false,
+            reportUrl: reportPath,
+            error:
+              "Your request was saved, but the email quota service is unavailable. Please copy your report link directly below.",
+          },
+          { status: 503 }
+        ),
+        requestId
       );
     }
 
     if (!dailyQuota.allowed) {
       const capError = `Daily transactional email cap (${dailyCap}/day) reached.`;
       await updateLeadEmailStatus(leadRow.id, "failed", capError).catch(() => {});
-      return NextResponse.json(
-        {
-          saved: true,
-          emailSent: false,
-          reportUrl: reportPath,
-          error: `${capError} Your request was saved—please copy your report link directly below.`,
-        },
-        {
-          status: 429,
-          headers: { "Retry-After": String(dailyQuota.retryAfterSeconds) },
-        }
+      logServerEvent({
+        level: "warn",
+        requestId,
+        route: "/api/leads",
+        operation: "daily_send_cap",
+        status: 429,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "daily_send_cap_reached",
+        providerCategory: "resend",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          {
+            saved: true,
+            emailSent: false,
+            reportUrl: reportPath,
+            error: `${capError} Your request was saved—please copy your report link directly below.`,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(dailyQuota.retryAfterSeconds) },
+          }
+        ),
+        requestId
       );
     }
 
@@ -294,44 +418,86 @@ export async function POST(request: Request) {
       reportUrl: fullReportUrl,
     });
 
-    try {
-      await updateLeadEmailStatus(
-        leadRow.id,
-        emailResult.sent ? "sent" : "failed",
-        emailResult.error ?? null
-      );
-    } catch (err) {
-      console.error("POST /api/leads status update failed:", err);
-    }
+    await updateLeadEmailStatus(
+      leadRow.id,
+      emailResult.sent ? "sent" : "failed",
+      emailResult.error ?? null
+    ).catch(() => {
+      logServerEvent({
+        level: "error",
+        requestId,
+        route: "/api/leads",
+        operation: "lead_status_update",
+        errorCategory: "db_update_failed",
+        providerCategory: "supabase",
+      });
+    });
 
     if (!emailResult.sent) {
-      return NextResponse.json(
-        {
-          saved: true,
-          emailSent: false,
-          reportUrl: reportPath,
-          error:
-            "Your request was saved, but sending the transactional email failed. Please copy your report link directly below.",
-          emailError: emailResult.error ?? "Delivery failed",
-        },
-        { status: 502 }
+      logServerEvent({
+        level: "warn",
+        requestId,
+        route: "/api/leads",
+        operation: "resend_send",
+        status: 502,
+        durationMs: performance.now() - startedAt,
+        errorCategory: "email_delivery_failed",
+        providerCategory: "resend",
+      });
+      return attachRequestId(
+        NextResponse.json(
+          {
+            saved: true,
+            emailSent: false,
+            reportUrl: reportPath,
+            error:
+              "Your request was saved, but sending the transactional email failed. Please copy your report link directly below.",
+            emailError: emailResult.error ?? "Delivery failed",
+          },
+          { status: 502 }
+        ),
+        requestId
       );
     }
 
-    return NextResponse.json(
-      {
-        saved: true,
-        emailSent: true,
-        reportUrl: reportPath,
-        message: `Report link emailed to ${normalizedEmail}.`,
-      },
-      { status: 200 }
+    logServerEvent({
+      level: "info",
+      requestId,
+      route: "/api/leads",
+      operation: "lead_email_sent",
+      status: 200,
+      durationMs: performance.now() - startedAt,
+      providerCategory: "resend",
+    });
+
+    return attachRequestId(
+      NextResponse.json(
+        {
+          saved: true,
+          emailSent: true,
+          reportUrl: reportPath,
+          message: `Report link emailed to ${normalizedEmail}.`,
+        },
+        { status: 200 }
+      ),
+      requestId
     );
-  } catch (err) {
-    console.error("POST /api/leads error:", err);
-    return NextResponse.json(
-      { error: "Failed to process lead capture request." },
-      { status: 500 }
+  } catch {
+    logServerEvent({
+      level: "error",
+      requestId,
+      route: "/api/leads",
+      operation: "unhandled_exception",
+      status: 500,
+      durationMs: performance.now() - startedAt,
+      errorCategory: "internal_error",
+    });
+    return attachRequestId(
+      NextResponse.json(
+        { error: "Failed to process lead capture request." },
+        { status: 500 }
+      ),
+      requestId
     );
   }
 }

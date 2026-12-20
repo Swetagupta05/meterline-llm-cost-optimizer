@@ -1,3 +1,5 @@
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
 type DbPingFn = () => Promise<boolean>;
 
 let customDbPingForTests: DbPingFn | null = null;
@@ -15,26 +17,16 @@ export async function pingSupabaseHealth(): Promise<boolean> {
     }
   }
 
-  const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !key) return false;
-
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3000);
   try {
-    const res = await fetch(
-      `${url.replace(/\/+$/, "")}/rest/v1/reports?select=id&limit=1`,
-      {
-        method: "GET",
-        headers: {
-          apikey: key,
-          Authorization: `Bearer ${key}`,
-        },
-        signal: controller.signal,
-        cache: "no-store",
-      }
-    );
-    return res.ok;
+    const supabase = createSupabaseAdminClient();
+    const { error } = await supabase
+      .from("reports")
+      .select("id")
+      .limit(1)
+      .abortSignal(controller.signal);
+    return !error;
   } catch {
     return false;
   } finally {

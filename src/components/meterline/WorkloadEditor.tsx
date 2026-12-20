@@ -8,7 +8,7 @@ import {
   QUALITY_REQUIREMENT_OPTIONS,
   TASK_TYPE_OPTIONS,
   type ManualWorkloadFormValues,
-  type QualityRequirementSchema,
+  type QualityRequirement,
   type TaskType,
 } from "@/lib/workloads/validation";
 
@@ -281,7 +281,7 @@ export function WorkloadEditor({
                       onUpdateWorkload(
                         index,
                         "qualityRequirement",
-                        e.target.value as typeof QualityRequirementSchema._type
+                        e.target.value as QualityRequirement
                       )
                     }
                     className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"

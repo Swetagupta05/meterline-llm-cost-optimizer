@@ -11,7 +11,7 @@
 - **Timeout:** `12,000 ms` (`12s` via `AbortController`)
 - **Input bounds:** Trimmed `description` length `10 .. 2,000` characters (`8 KB` max HTTP request body)
 - **Tools:** None (`tools` disabled; structured JSON response only)
-- **Budget & abuse guard:** Postgres per-IP rate limit (`5 req / 60s`, fallback bucket `1 / 60s`, fail-closed) + atomic `$5.00/day` UTC reservation (`reserve_daily_llm_budget` at `$0.05` conservative reserve before calling OpenRouter; settled afterwards).
+- **Budget & abuse guard:** Postgres per-IP rate limit (`5 req / 60s`, fallback bucket `1 / 60s`, fail-closed) + `resolveVerifiedIntakeModelPolicy` fail-closed pricing gate (`OPENROUTER_INTAKE_MODEL` must be in `PERMITTED_INTAKE_MODEL_CATALOG_IDS`, verified, non-expired, and worst-case `<= $0.10/call` including `1.5x` buffer) + atomic `$5.00/day` UTC reservation (`reserve_daily_llm_budget_v2` keyed by stable UUID, enforcing `spent + reserved + new <= 5_000_000` and `$50.00` SQL settlement bound).
 
 ---
 

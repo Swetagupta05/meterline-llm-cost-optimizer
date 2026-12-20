@@ -87,6 +87,8 @@ export function MeterlineWorkspace({
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
   const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const shareSectionRef = useRef<HTMLElement | null>(null);
+  const didInitPersistRef = useRef<boolean>(false);
 
   const catalogDateBounds = useMemo(() => {
     const dates = catalog.map((m) => m.checkedAt).sort();
@@ -108,20 +110,25 @@ export function MeterlineWorkspace({
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
-      if (!raw) return;
-      const parsed = requestSchema.safeParse(JSON.parse(raw));
-      if (parsed.success) {
-        setWorkloads(parsed.data.workloads);
-        setAssumptions(parsed.data.assumptions);
-        setHasRestoredDraft(true);
+      if (raw) {
+        const parsed = requestSchema.safeParse(JSON.parse(raw));
+        if (parsed.success) {
+          setWorkloads(parsed.data.workloads);
+          setAssumptions(parsed.data.assumptions);
+          setHasRestoredDraft(true);
+        }
       }
     } catch {
       // Ignore corrupt localStorage drafts safely
     }
   }, [requestSchema]);
 
-  // Persist structured draft fields only (zero PII / zero free-text labels)
+  // Persist structured draft fields only after initial mount pass (prevents clobbering restored state)
   useEffect(() => {
+    if (!didInitPersistRef.current) {
+      didInitPersistRef.current = true;
+      return;
+    }
     try {
       const payload = { workloads, assumptions };
       window.localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
@@ -480,9 +487,17 @@ export function MeterlineWorkspace({
 
         {report ? (
           <>
-            <ResultsDashboard report={report} catalog={catalog} />
+            <ResultsDashboard
+              report={report}
+              catalog={catalog}
+              onThresholdAction={() => {
+                shareSectionRef.current?.scrollIntoView?.({ behavior: "smooth" });
+                document.getElementById("save-public-ack")?.focus();
+              }}
+            />
 
             <section
+              ref={shareSectionRef}
               aria-labelledby="share-snapshot-heading"
               className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6"
             >
@@ -566,6 +581,11 @@ export function MeterlineWorkspace({
                   <LeadCaptureForm
                     reportId={savedSnapshot.reportId}
                     reportUrl={savedSnapshot.reportUrl}
+                    defaultPurpose={
+                      report.totals.monthlySavingsMicroUsd >= 1_000_000_000n
+                        ? "book_consultation"
+                        : "save_report"
+                    }
                   />
                 </div>
               ) : null}

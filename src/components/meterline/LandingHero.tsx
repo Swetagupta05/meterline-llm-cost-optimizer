@@ -99,6 +99,17 @@ export function LandingHero({
           </ul>
         </div>
 
+        <div className="mt-6 rounded-xl border border-slate-800/80 bg-slate-900/40 px-4 py-3 text-xs text-slate-300">
+          <span className="mr-2 rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-amber-300">
+            Mocked Example
+          </span>
+          <span>
+            &ldquo;We were routing 200k nightly classification jobs to a frontier model.
+            Meterline showed us an exact capability-compatible switch and caching plan in 60 seconds.&rdquo;
+            — Engineering Lead, Series A B2B SaaS (Mocked illustrative quote)
+          </span>
+        </div>
+
         <details className="mt-6 rounded-xl border border-slate-800 bg-slate-900/40 p-4">
           <summary className="cursor-pointer text-sm font-medium text-slate-200">
             How Meterline calculates savings (FAQ)

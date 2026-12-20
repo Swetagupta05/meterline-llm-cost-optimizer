@@ -9,6 +9,7 @@ import { mapExclusionReasonToMessage } from "@/lib/workloads/validation";
 interface ResultsDashboardProps {
   report: EngineReport;
   catalog: readonly VerifiedCatalogEntry[];
+  onThresholdAction?: () => void;
 }
 
 function getCtaBannerText(monthlySavingsMicroUsd: bigint): string {
@@ -28,7 +29,11 @@ function computeBarWidthPct(part: bigint, totalSavings: bigint): number {
   return Math.max(2, Math.min(100, pct));
 }
 
-export function ResultsDashboard({ report, catalog }: ResultsDashboardProps) {
+export function ResultsDashboard({
+  report,
+  catalog,
+  onThresholdAction,
+}: ResultsDashboardProps) {
   const catalogById = new Map(catalog.map((m) => [m.id, m]));
   const { totals } = report;
 
@@ -158,10 +163,46 @@ export function ResultsDashboard({ report, catalog }: ResultsDashboardProps) {
         </div>
       </div>
 
-      {/* Single Threshold-Aware CTA Note */}
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3 text-sm text-slate-200">
-        {getCtaBannerText(totals.monthlySavingsMicroUsd)}
-      </div>
+      {/* Threshold-Aware CTA / Honest No-Savings & Price-Alert Card */}
+      {(() => {
+        const monthly = totals.monthlySavingsMicroUsd;
+        const isHighSavings = monthly >= 1_000_000_000n;
+        const isLowOrZero = monthly < 50_000_000n;
+        const boxClass = isHighSavings
+          ? "rounded-xl border border-emerald-500/60 bg-emerald-950/40 px-5 py-4 text-sm text-emerald-100"
+          : "rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3 text-sm text-slate-200";
+        return (
+          <div data-testid="threshold-cta-banner" className={boxClass}>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className={isHighSavings ? "font-semibold text-white" : ""}>
+                  {getCtaBannerText(monthly)}
+                </p>
+                {isLowOrZero ? (
+                  <p className="mt-1 text-xs text-slate-400">
+                    Your current configuration is already cost-efficient under verified quality constraints. Save your snapshot to receive price-drop alerts when verified model rates change.
+                  </p>
+                ) : null}
+              </div>
+              {onThresholdAction && (isHighSavings || isLowOrZero) ? (
+                <button
+                  type="button"
+                  onClick={onThresholdAction}
+                  className={
+                    isHighSavings
+                      ? "min-h-[44px] rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-400"
+                      : "min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-100 hover:border-slate-500"
+                  }
+                >
+                  {isHighSavings
+                    ? "Save Snapshot & Book Consultation"
+                    : "Sign Up for Price Alerts"}
+                </button>
+              ) : null}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Per-Lever Fixed-Order Marginal Attribution */}
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6">

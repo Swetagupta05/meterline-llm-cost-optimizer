@@ -1,32 +1,58 @@
-# Model Quality Tiers & Benchmark Evidence
+# Model Quality Tiers & Benchmark Evidence (`MODEL_TIERS.md`)
 
-Recommendations in Meterline are gated by task type, hard endpoint capabilities (`toolCalling`, `structuredOutput`, `inputModalities`, `outputModalities`, `contextWindow`), and traceable benchmark evidence. Models are grouped per task type into `high`, `adequate`, and `basic` tiers rather than a single universal score.
+Recommendations in Meterline are gated by task type, hard endpoint capabilities (`toolCalling`, `structuredOutput`, `inputModalities`, `outputModalities`, `contextWindow`), and quality-tier eligibility (`must_stay_frontier` -> `high`; `good_enough` -> `high | adequate`; `cheapest_that_works` -> `high | adequate | basic`).
 
-> **Stage 01 Status:** Domain schemas (`BenchmarkEvidenceSchema`, `PromptGuidelineSchema`), Supabase tables (`benchmark_results`, `prompt_guidelines`), and tri-state capability tracking (`true | false | unknown`) are implemented. Individual model tier placements and benchmark scores remain `pending_verification` / `unknown` until verified directly from permitted public leaderboards and official model cards. No scores or tiers are fabricated.
+> **Verification & Honesty Status:** Operational tier assignments (`high` / `adequate` / `basic`) are enforced deterministically by `src/lib/engine/catalog-adapter.ts` from each verified model's `tierSlot` in `data/pricing/verified-catalog.json`, with conservative provider-page provenance (`checkedAt: 2026-12-17`). Individual numerical external leaderboard scores (BFCL, SWE-bench Verified, tau-bench, IFEval/LiveBench) remain **`pending_verification` / unverified** until cited directly from external leaderboard snapshots—no scores are invented.
 
-## Benchmark Evidence Sources & Provenance Rules
+---
 
-| Benchmark / Source | Primary Task Relevance | Source URL | Reuse / Comparison Notes |
+## Deterministic Tier Mapping Rules (`src/lib/engine/catalog-adapter.ts`)
+
+| Catalog `tierSlot` | Engine `QualityTier` | Eligible User Setting | Downgrade UI Disclosure |
 |---|---|---|---|
-| **BFCL (Berkeley Function Calling Leaderboard)** | `agentic/multi-step`, tool calling | https://gorilla.cs.berkeley.edu/leaderboard.html | Record exact benchmark release version and native vs. prompt-mediated tool support. |
-| **tau-bench / tau2-bench** | `agentic/multi-step` | https://github.com/sierra-research/tau2-bench | Tool-agent-user workflows; do not mix scores across incompatible release versions. |
-| **SWE-bench Verified** | `code generation` | Official SWE-bench Verified leaderboard | Compare only compatible harness versions and pinned scaffolds. |
-| **LiveCodeBench** | `code generation` | Official LiveCodeBench leaderboard | Pin benchmark window/version. |
-| **IFEval / LiveBench** | `chat`, `classification/extraction`, general instruction following | Official IFEval / LiveBench releases | Pin suite and version; separate provider-reported vs. independent leaderboard origin. |
-| **LongBench v2** | `RAG/Q&A`, `summarisation` | Official LongBench v2 release | Context & retrieval evidence; record context length conditions. |
-| **GDPval** | Supplementary business automation evidence | Official GDPval source | Source-reported and scope-limited; supplementary only, not a universal proxy. |
+| `flagship` | `high` | `must_stay_frontier`, `good_enough`, `cheapest_that_works` | "estimate based on model tier, not a quality benchmark." |
+| `mid_tier`, `direct`, `hosted_open_weight` | `adequate` | `good_enough`, `cheapest_that_works` | "estimate based on model tier, not a quality benchmark." |
+| `smallest` | `basic` | `cheapest_that_works` (plus `routingEasySharePct` easy traffic in `good_enough`) | "estimate based on model tier, not a quality benchmark." |
 
-> **Restricted Dataset Rule:** External APIs with internal-use-only terms (e.g., Artificial Analysis free tier) must never be republished in public catalogues or reports.
+---
 
-## Task-Specific Tier Registry (Stage 01 — Catalogue Coverage Verified, Tiers Pending Verification)
+## Current Catalog Tier Placements (19 Entries in `data/pricing/verified-catalog.json`)
 
-| Provider / Creator Family | OpenRouter Catalogue Coverage | Hosted Open-Weight Coverage | Quality Tiers by Task | Verification Status |
+| Provider / Host | Model ID | `tierSlot` -> `QualityTier` | Provenance & Capability Basis | External Benchmark Scores |
 |---|---|---|---|---|
-| `openai` | Present via OpenRouter discovery (`npm run catalog:import`) | N/A (proprietary) | `unknown` | `pending_verification` |
-| `anthropic` | Present via OpenRouter discovery | N/A (proprietary) | `unknown` | `pending_verification` |
-| `google` | Present via OpenRouter discovery | N/A (proprietary) | `unknown` | `pending_verification` |
-| `mistralai` | Present via OpenRouter discovery | Verified endpoint metadata (`mistral` / hosted endpoints where `is_open_weight=true`) | `unknown` | `pending_verification` |
-| `deepseek` | Present via OpenRouter discovery | Verified hosted offerings (`deepinfra`, `together`, etc.) | `unknown` | `pending_verification` |
-| `meta-llama` | Present via OpenRouter discovery | Verified hosted offerings (`groq`, `deepinfra`) | `unknown` | `pending_verification` |
+| `openai` (direct) | `gpt-6.3-astra` | `flagship` -> `high` | Official OpenAI pricing/tier docs (`2026-12-17`), tool/JSON supported | `unverified / pending` |
+| `openai` (direct) | `gpt-6.2-sol` | `mid_tier` -> `adequate` | Official OpenAI mid-tier placement (`2026-12-17`), tool/JSON supported | `unverified / pending` |
+| `openai` (direct) | `gpt-6-luna` | `smallest` -> `basic` | Official OpenAI mini/small tier (`2026-12-17`), tool/JSON supported | `unverified / pending` |
+| `anthropic` (direct) | `claude-opus-5-5` | `flagship` -> `high` | Official Anthropic Opus tier (`2026-12-17`), tool/JSON supported | `unverified / pending` |
+| `anthropic` (direct) | `claude-sonnet-5-5` | `mid_tier` -> `adequate` | Official Anthropic Sonnet tier (`2026-12-17`), tool/JSON supported | `unverified / pending` |
+| `anthropic` (direct) | `claude-haiku-5-5` | `smallest` -> `basic` | Official Anthropic Haiku tier (`2026-12-17`), tool/JSON supported | `unverified / pending` |
+| `google` (direct) | `gemini-4-carbon` | `flagship` -> `high` | Official Gemini Pro/flagship tier (`2026-12-17`), tool/JSON supported | `unverified / pending` |
+| `google` (direct) | `gemini-4-hydrogen` | `mid_tier` -> `adequate` | Official Gemini mid tier (`2026-12-17`), tool/JSON supported | `unverified / pending` |
+| `google` (direct) | `gemini-3.5-flash-lite` | `smallest` -> `basic` | Official Gemini Flash-Lite tier (`2026-12-17`), tool/JSON supported | `unverified / pending` |
+| `mistral` (direct) | `mistral-large-4` | `flagship` -> `high` | Official Mistral pricing card (`2026-12-17`); capabilities `unknown` | `unverified / pending` |
+| `mistral` (direct) | `mistral-small-4` | `mid_tier` -> `adequate` | Official Mistral pricing card (`2026-12-17`); capabilities `unknown` | `unverified / pending` |
+| `mistral` (direct) | `ministral-3-3b` | `smallest` -> `basic` | Official Mistral pricing card (`2026-12-17`); capabilities `unknown` | `unverified / pending` |
+| `deepseek` (direct) | `deepseek-v4-pro` | `direct` -> `adequate` | Conservative default (`adequate`, not `high`) pending verified agentic/SWE scores | `unverified / pending` |
+| `deepseek` (direct) | `deepseek-flash` | `direct` -> `adequate` | Conservative default (`adequate`), verified tool/JSON (`2026-12-17`) | `unverified / pending` |
+| `openai` on `groq` | `openai/gpt-oss-120b` | `hosted_open_weight` -> `adequate` | Open-weight hosted endpoint (`groq`); `toolCalling`/`structuredOutput` `unknown` | `unverified / pending` |
+| `openai` on `groq` | `openai/gpt-oss-20b` | `hosted_open_weight` -> `adequate` | Open-weight hosted endpoint (`groq`); `toolCalling`/`structuredOutput` `unknown` | `unverified / pending` |
+| `meta-llama` on `groq` | `llama-3.3-70b-versatile` | `hosted_open_weight` -> `adequate` | Pricing `null` (`unverified`); gated cleanly by pricing check | `unverified / pending` |
+| `deepseek` on `together` | `deepseek-ai/DeepSeek-V4.1-Flash-1214` | `hosted_open_weight` -> `adequate` | Open-weight hosted endpoint (`together`); capabilities `unknown` | `unverified / pending` |
+| `zai-org` on `together` | `GLM-5.3-Flash` | `hosted_open_weight` -> `adequate` | Open-weight hosted endpoint (`together`); capabilities `unknown` | `unverified / pending` |
 
-> `TODO(user):` Populate task-specific `high` / `adequate` / `basic` tier placements and cited public benchmark scores (BFCL, SWE-bench Verified, tau-bench, IFEval/LiveBench) before finalizing Day 4 engine recommendations. Document any judgment calls per placement.
+---
+
+## Judgment & Uncertainty Notes
+
+1. **Conservative Open-Weight & Direct Placement (`adequate` instead of `high`):** Hosted open-weight and non-flagship direct models are placed in `adequate` rather than `high` unless explicit frontier leaderboard parity is established, ensuring `must_stay_frontier` never silently downgrades to an unbenchmarked model.
+2. **UI Disclosure Requirement:** Both interactive results (`ResultsDashboard`) and public snapshots (`/report/[id]`) disclose `"estimate based on model tier, not a quality benchmark."` next to downgrade savings.
+3. **Hard Capability Priority:** Even within an eligible quality tier, a model whose `toolCalling`, `structuredOutput`, or `contextWindow` is `"unknown"` or `"not_supported"` is automatically excluded with an explicit reason code (`EXCLUDED_UNKNOWN_*` / `EXCLUDED_MISSING_*`).
+
+## Benchmark Evidence Sources Tracked (Pending Population)
+
+- **BFCL:** https://gorilla.cs.berkeley.edu/leaderboard.html (`agentic_multi_step`, tool calling)
+- **tau-bench / tau2-bench:** https://github.com/sierra-research/tau2-bench (`agentic_multi_step`)
+- **SWE-bench Verified / LiveCodeBench:** (`code_generation`)
+- **IFEval / LiveBench / LongBench v2:** (`chat`, `classification_extraction`, `rag_qa`, `summarisation`)
+
+> `TODO(user):` Optionally record fetched public leaderboard scores (BFCL, SWE-bench Verified, tau-bench, IFEval/LiveBench) with pinned harness versions before replacing `"estimate based on model tier"` language.

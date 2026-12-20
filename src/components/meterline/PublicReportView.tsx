@@ -3,7 +3,7 @@
 import Link from "next/link";
 import React, { useState } from "react";
 import type { VerifiedCatalogEntry } from "@/lib/pricing/verified-schema";
-import type { PublicReportProjection } from "@/lib/server/reports-store";
+import type { PublicReportProjection } from "@/lib/workloads/snapshot-types";
 import { ResultsDashboard } from "./ResultsDashboard";
 
 interface PublicReportViewProps {
