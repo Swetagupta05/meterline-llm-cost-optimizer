@@ -1,8 +1,9 @@
 "use client";
 
-import React from "react";
+import React, { useRef } from "react";
 import type { VerifiedCatalogEntry } from "@/lib/pricing/verified-schema";
 import type { ExtractedFieldSources, FieldSource } from "@/lib/intake/schema";
+import { MAX_USAGE_CSV_BYTES, SAMPLE_USAGE_CSV } from "@/lib/workloads/csv-import";
 import {
   MAX_WORKLOADS,
   QUALITY_REQUIREMENT_OPTIONS,
@@ -18,17 +19,22 @@ interface WorkloadEditorProps {
   catalog: readonly VerifiedCatalogEntry[];
   workloads: readonly ManualWorkloadFormValues[];
   draftSources?: ReadonlyArray<ExtractedFieldSources | undefined>;
+  draftOrigin?: "ai" | "csv";
   errors: FieldErrorMap;
   maxLimitNotice: string | null;
+  csvStatus?: { kind: "info" | "error"; text: string } | null;
   isSubmitting: boolean;
   hasRestoredDraft: boolean;
   onAddWorkload: () => void;
+  onDuplicateWorkload?: (index: number) => void;
   onRemoveWorkload: (index: number) => void;
   onUpdateWorkload: <K extends keyof ManualWorkloadFormValues>(
     index: number,
     field: K,
     value: ManualWorkloadFormValues[K]
   ) => void;
+  onCsvTextImport?: (csvText: string) => void;
+  onCsvImportError?: (message: string) => void;
   onClearDraft: () => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
 }
@@ -56,7 +62,13 @@ function formatFieldSourceLabel(source: FieldSource): string {
   }
 }
 
-function DraftFieldBadge({ source }: { source?: FieldSource }) {
+function DraftFieldBadge({
+  source,
+  origin = "ai",
+}: {
+  source?: FieldSource;
+  origin?: "ai" | "csv";
+}) {
   if (!source) return null;
   const toneClass =
     source === "unknown"
@@ -64,11 +76,13 @@ function DraftFieldBadge({ source }: { source?: FieldSource }) {
       : source === "inferred"
         ? "border-amber-500/60 bg-amber-950/60 text-amber-200"
         : "border-sky-500/60 bg-sky-950/60 text-sky-200";
+  const prefix =
+    origin === "csv" ? "Imported from CSV, please check" : "AI-drafted, please check";
   return (
     <span
       className={`ml-2 inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium ${toneClass}`}
     >
-      AI-drafted, please check ({formatFieldSourceLabel(source)})
+      {prefix} ({formatFieldSourceLabel(source)})
     </span>
   );
 }
@@ -77,17 +91,61 @@ export function WorkloadEditor({
   catalog,
   workloads,
   draftSources,
+  draftOrigin = "ai",
   errors,
   maxLimitNotice,
+  csvStatus,
   isSubmitting,
   hasRestoredDraft,
   onAddWorkload,
+  onDuplicateWorkload,
   onRemoveWorkload,
   onUpdateWorkload,
+  onCsvTextImport,
+  onCsvImportError,
   onClearDraft,
   onSubmit,
 }: WorkloadEditorProps) {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const errorEntries = Object.entries(errors);
+
+  const handleCsvFileChange = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !onCsvTextImport) return;
+    if (file.size > MAX_USAGE_CSV_BYTES) {
+      onCsvImportError?.(
+        `CSV file exceeds maximum ${Math.round(MAX_USAGE_CSV_BYTES / 1024)} KB size limit.`
+      );
+      return;
+    }
+    try {
+      const text = await file.text();
+      onCsvTextImport(text);
+    } catch {
+      onCsvImportError?.("Unable to read uploaded CSV file.");
+    }
+  };
+
+  const handleDownloadSampleCsv = () => {
+    try {
+      const blob = new Blob([SAMPLE_USAGE_CSV], {
+        type: "text/csv;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "meterline-sample-usage.csv";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore in headless environment
+    }
+  };
 
   const parseNumericInput = (raw: string): number => {
     if (raw.trim() === "") return Number.NaN;
@@ -109,6 +167,32 @@ export function WorkloadEditor({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          {onCsvTextImport ? (
+            <>
+              <input
+                ref={fileInputRef}
+                id="usage-csv-upload"
+                type="file"
+                accept=".csv,text/csv"
+                onChange={handleCsvFileChange}
+                className="sr-only"
+              />
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="min-h-[44px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 hover:border-slate-500 hover:bg-slate-800"
+              >
+                Import Usage CSV
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadSampleCsv}
+                className="min-h-[44px] rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 hover:border-slate-600"
+              >
+                Sample CSV
+              </button>
+            </>
+          ) : null}
           {hasRestoredDraft ? (
             <button
               type="button"
@@ -127,6 +211,19 @@ export function WorkloadEditor({
           </button>
         </div>
       </div>
+
+      {csvStatus ? (
+        <div
+          role={csvStatus.kind === "error" ? "alert" : "status"}
+          className={
+            csvStatus.kind === "error"
+              ? "rounded-lg border border-rose-500/60 bg-rose-950/40 px-4 py-2.5 text-sm text-rose-100"
+              : "rounded-lg border border-sky-500/40 bg-sky-950/40 px-4 py-2.5 text-sm text-sky-100"
+          }
+        >
+          {csvStatus.text}
+        </div>
+      ) : null}
 
       {maxLimitNotice ? (
         <p
@@ -184,16 +281,28 @@ export function WorkloadEditor({
                 >
                   Workload {index + 1}
                 </h3>
-                {workloads.length > 1 ? (
-                  <button
-                    type="button"
-                    onClick={() => onRemoveWorkload(index)}
-                    aria-label={`Remove Workload ${index + 1}`}
-                    className="min-h-[44px] rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 hover:border-rose-500/60 hover:text-rose-200"
-                  >
-                    Remove
-                  </button>
-                ) : null}
+                <div className="flex flex-wrap items-center gap-2">
+                  {onDuplicateWorkload ? (
+                    <button
+                      type="button"
+                      onClick={() => onDuplicateWorkload(index)}
+                      aria-label={`Duplicate Workload ${index + 1}`}
+                      className="min-h-[44px] rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 hover:border-slate-500 hover:text-white"
+                    >
+                      Duplicate
+                    </button>
+                  ) : null}
+                  {workloads.length > 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => onRemoveWorkload(index)}
+                      aria-label={`Remove Workload ${index + 1}`}
+                      className="min-h-[44px] rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 hover:border-rose-500/60 hover:text-rose-200"
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </div>
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -203,7 +312,7 @@ export function WorkloadEditor({
                     className="block text-sm font-medium text-slate-200"
                   >
                     Task Type
-                    <DraftFieldBadge source={sources?.taskType} />
+                    <DraftFieldBadge source={sources?.taskType} origin={draftOrigin} />
                   </label>
                   <select
                     id={`w-${index}-taskType`}
@@ -231,7 +340,7 @@ export function WorkloadEditor({
                     className="block text-sm font-medium text-slate-200"
                   >
                     Current Model Offering
-                    <DraftFieldBadge source={sources?.offeringId} />
+                    <DraftFieldBadge source={sources?.offeringId} origin={draftOrigin} />
                   </label>
                   <select
                     id={`w-${index}-offeringId`}
@@ -272,7 +381,7 @@ export function WorkloadEditor({
                     className="block text-sm font-medium text-slate-200"
                   >
                     Quality Requirement
-                    <DraftFieldBadge source={sources?.qualityRequirement} />
+                    <DraftFieldBadge source={sources?.qualityRequirement} origin={draftOrigin} />
                   </label>
                   <select
                     id={`w-${index}-quality`}
@@ -303,7 +412,7 @@ export function WorkloadEditor({
                     <span className="font-normal text-slate-400">
                       (calls/month)
                     </span>
-                    <DraftFieldBadge source={sources?.requestsPerMonth} />
+                    <DraftFieldBadge source={sources?.requestsPerMonth} origin={draftOrigin} />
                   </label>
                   <input
                     id={`w-${index}-requests`}
@@ -348,7 +457,7 @@ export function WorkloadEditor({
                     <span className="font-normal text-slate-400">
                       (tokens/call)
                     </span>
-                    <DraftFieldBadge source={sources?.avgInputTokens} />
+                    <DraftFieldBadge source={sources?.avgInputTokens} origin={draftOrigin} />
                   </label>
                   <input
                     id={`w-${index}-avgInputTokens`}
@@ -393,7 +502,7 @@ export function WorkloadEditor({
                     <span className="font-normal text-slate-400">
                       (tokens/call)
                     </span>
-                    <DraftFieldBadge source={sources?.avgOutputTokens} />
+                    <DraftFieldBadge source={sources?.avgOutputTokens} origin={draftOrigin} />
                   </label>
                   <input
                     id={`w-${index}-avgOutputTokens`}
@@ -436,7 +545,7 @@ export function WorkloadEditor({
                   >
                     Repeated Prefix Share{" "}
                     <span className="font-normal text-slate-400">(%)</span>
-                    <DraftFieldBadge source={sources?.repeatedPrefixPct} />
+                    <DraftFieldBadge source={sources?.repeatedPrefixPct} origin={draftOrigin} />
                   </label>
                   <div className="mt-1.5 flex items-center gap-3">
                     <input
@@ -502,7 +611,7 @@ export function WorkloadEditor({
                   >
                     Batch-Eligible Share{" "}
                     <span className="font-normal text-slate-400">(%)</span>
-                    <DraftFieldBadge source={sources?.batchEligiblePct} />
+                    <DraftFieldBadge source={sources?.batchEligiblePct} origin={draftOrigin} />
                   </label>
                   <div className="mt-1.5 flex items-center gap-3">
                     <input
@@ -600,7 +709,7 @@ export function WorkloadEditor({
                     />
                     <span>
                       Requires tool calling
-                      <DraftFieldBadge source={sources?.requiresToolCalling} />
+                      <DraftFieldBadge source={sources?.requiresToolCalling} origin={draftOrigin} />
                     </span>
                   </label>
 
@@ -619,7 +728,7 @@ export function WorkloadEditor({
                     />
                     <span>
                       Requires strict JSON output
-                      <DraftFieldBadge source={sources?.requiresStrictJson} />
+                      <DraftFieldBadge source={sources?.requiresStrictJson} origin={draftOrigin} />
                     </span>
                   </label>
 

@@ -1,14 +1,21 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import { formatMicroUsd } from "@/lib/engine/money";
 import type { EngineReport } from "@/lib/engine/types";
+import {
+  buildMigrationPlans,
+  exportMigrationPlansCsv,
+  exportMigrationPlansMarkdown,
+} from "@/lib/migration/guidance";
 import type { VerifiedCatalogEntry } from "@/lib/pricing/verified-schema";
+import { buildAlternativeDisplayDetails } from "@/lib/workloads/alternatives";
 import { mapExclusionReasonToMessage } from "@/lib/workloads/validation";
 
 interface ResultsDashboardProps {
   report: EngineReport;
   catalog: readonly VerifiedCatalogEntry[];
+  isSnapshotView?: boolean;
   onThresholdAction?: () => void;
 }
 
@@ -32,6 +39,7 @@ function computeBarWidthPct(part: bigint, totalSavings: bigint): number {
 export function ResultsDashboard({
   report,
   catalog,
+  isSnapshotView = false,
   onThresholdAction,
 }: ResultsDashboardProps) {
   const catalogById = new Map(catalog.map((m) => [m.id, m]));
@@ -75,6 +83,35 @@ export function ResultsDashboard({
     totals.independentOptimizedMonthlyMicroUsd * 12n
   );
   const finalAnnualUsd = formatMicroUsd(totals.finalMonthlyMicroUsd * 12n);
+  const existingBaselineSavingsMicro =
+    totals.listReferenceMicroUsd > totals.currentMonthlyMicroUsd
+      ? totals.listReferenceMicroUsd - totals.currentMonthlyMicroUsd
+      : 0n;
+
+  const migrationPlans = useMemo(
+    () => buildMigrationPlans(report.workloads),
+    [report.workloads]
+  );
+
+  const handleDownloadTextFile = (
+    filename: string,
+    mimeType: string,
+    content: string
+  ) => {
+    try {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+    } catch {
+      // Ignore download blocked in headless test environments cleanly
+    }
+  };
 
   return (
     <section aria-labelledby="results-heading" className="space-y-6">
@@ -162,6 +199,21 @@ export function ResultsDashboard({
           </p>
         </div>
       </div>
+
+      {existingBaselineSavingsMicro > 0n ? (
+        <div
+          data-testid="existing-optimizations-note"
+          className="rounded-xl border border-sky-500/40 bg-sky-950/30 px-4 py-3 text-xs text-sky-100"
+        >
+          <strong>Existing discounts retained cleanly:</strong> Unoptimized list
+          price is {formatMicroUsd(totals.listReferenceMicroUsd)}/mo, while your
+          current cache/batch usage already lowers baseline spend by{" "}
+          {formatMicroUsd(existingBaselineSavingsMicro)}/mo to{" "}
+          {totals.display.currentMonthlyUsd}/mo. New lever savings are measured
+          strictly against your {totals.display.currentMonthlyUsd}/mo baseline so
+          existing optimizations are never double-counted.
+        </div>
+      ) : null}
 
       {/* Threshold-Aware CTA / Honest No-Savings & Price-Alert Card */}
       {(() => {
@@ -329,7 +381,15 @@ export function ResultsDashboard({
                     <li key={i}>{r}</li>
                   ))}
                 </ul>
-              ) : null}
+              ) : (
+                <p className="mt-3 text-sm text-slate-300">
+                  {w.recommendedPrimaryModelId === w.currentModelId &&
+                  w.leversMicroUsd.caching === 0n &&
+                  w.leversMicroUsd.batch === 0n
+                    ? "Retained current model — already the lowest-cost qualified option for your quality and capability requirements."
+                    : "Retained current primary model while applying compatible caching/batch optimizations above."}
+                </p>
+              )}
 
               {primaryEntry ? (
                 <p className="mt-2 text-xs text-slate-400">
@@ -349,23 +409,71 @@ export function ResultsDashboard({
               {w.qualifiedAlternatives.length > 0 ? (
                 <div className="mt-4">
                   <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Top Qualified Alternatives (unoptimized baseline)
+                    Top Qualified Alternatives — Price, Quality Tier &amp; Trade-Off (List Baseline)
                   </p>
-                  <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    {w.qualifiedAlternatives.slice(0, 3).map((alt) => (
-                      <div
-                        key={alt.modelId}
-                        className="rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs"
-                      >
-                        <p className="font-mono font-semibold text-white">
-                          {alt.modelId}
-                        </p>
-                        <p className="mt-1 text-slate-300">
-                          {alt.displayPrimaryMonthlyUsd}/mo • {alt.qualityTier}{" "}
-                          tier • {alt.verificationStatus}
-                        </p>
-                      </div>
-                    ))}
+                  <div className="mt-2 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    {w.qualifiedAlternatives.slice(0, 3).map((alt) => {
+                      const entry = catalogById.get(alt.modelId);
+                      const details = buildAlternativeDisplayDetails({
+                        alternative: alt,
+                        currentModelId: w.currentModelId,
+                        recommendedPrimaryModelId: w.recommendedPrimaryModelId,
+                        currentMonthlyMicroUsd: w.currentMonthlyMicroUsd,
+                        catalogEntry: entry,
+                        isSnapshotStub: isSnapshotView,
+                      });
+                      return (
+                        <div
+                          key={alt.modelId}
+                          data-testid={`alt-card-${w.id}-${alt.modelId}`}
+                          className="flex flex-col justify-between rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs"
+                        >
+                          <div>
+                            <div className="flex flex-wrap items-center justify-between gap-1">
+                              <p className="font-mono font-semibold text-white">
+                                {alt.modelId}
+                              </p>
+                              {details.isRecommendedPrimary ? (
+                                <span className="rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-200">
+                                  Recommended
+                                </span>
+                              ) : details.isCurrentBaseline ? (
+                                <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-200">
+                                  Current
+                                </span>
+                              ) : null}
+                            </div>
+                            <p className="mt-1 font-medium text-emerald-300">
+                              {alt.displayPrimaryMonthlyUsd}/mo{" "}
+                              <span className="font-normal text-slate-400">
+                                ({details.deltaLabel})
+                              </span>
+                            </p>
+                            <p className="mt-0.5 text-slate-300">
+                              {details.tierLabel} • {alt.verificationStatus}
+                            </p>
+                            <p className="mt-2 leading-relaxed text-slate-300">
+                              <strong>Trade-off:</strong> {details.tradeOffSummary}
+                            </p>
+                          </div>
+                          {details.sourceUrl ? (
+                            <p className="mt-2 truncate text-[11px] text-slate-400">
+                              <a
+                                href={details.sourceUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="underline hover:text-slate-200"
+                              >
+                                Pricing source
+                              </a>
+                              {details.checkedAt
+                                ? ` (checked ${details.checkedAt})`
+                                : ""}
+                            </p>
+                          ) : null}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ) : null}
@@ -394,6 +502,121 @@ export function ResultsDashboard({
           );
         })}
       </div>
+
+      {/* Stage 08 Deterministic Migration & Evaluation Guidance */}
+      {migrationPlans.length > 0 ? (
+        <details
+          data-testid="migration-guidance-panel"
+          className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6"
+        >
+          <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 text-base font-semibold text-white">
+            <span>
+              Deterministic Migration &amp; Evaluation Checklist (
+              {migrationPlans.length} workload
+              {migrationPlans.length === 1 ? "" : "s"})
+            </span>
+            <span className="text-xs font-normal text-slate-400">
+              Rule-based guidance (zero AI calls) • Expand to review &amp; export
+            </span>
+          </summary>
+
+          <div className="mt-4 space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-xs text-slate-300">
+              <span>
+                Export sanitized evaluation templates populated with generic
+                workload labels and target model checks (no prompts or PII).
+              </span>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleDownloadTextFile(
+                      "meterline-eval-template.csv",
+                      "text/csv;charset=utf-8",
+                      exportMigrationPlansCsv(migrationPlans)
+                    )
+                  }
+                  className="min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-medium text-white hover:border-slate-500"
+                >
+                  Export Eval CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleDownloadTextFile(
+                      "meterline-migration-checklist.md",
+                      "text/markdown;charset=utf-8",
+                      exportMigrationPlansMarkdown(migrationPlans)
+                    )
+                  }
+                  className="min-h-[38px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 font-medium text-white hover:border-slate-500"
+                >
+                  Export Checklist (.md)
+                </button>
+              </div>
+            </div>
+
+            {migrationPlans.map((plan) => (
+              <div
+                key={plan.workloadId}
+                className="rounded-lg border border-slate-800 bg-slate-950/50 p-4 text-xs"
+              >
+                <h4 className="text-sm font-semibold text-white">
+                  {plan.workloadLabel}: <code>{plan.currentModelId}</code>{" "}
+                  &rarr; <code>{plan.targetModelId}</code>
+                  {plan.routedModelId ? (
+                    <>
+                      {" "}
+                      + routed <code>{plan.routedModelId}</code>
+                    </>
+                  ) : null}
+                </h4>
+
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-300">
+                  {plan.changeNotes.map((note, idx) => (
+                    <li key={idx}>{note}</li>
+                  ))}
+                </ul>
+
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {plan.checks.map((item) => (
+                    <div
+                      key={item.category}
+                      className="rounded border border-slate-800 bg-slate-900/60 p-2.5"
+                    >
+                      <p className="font-semibold text-emerald-300">
+                        {item.category}
+                      </p>
+                      <p className="mt-1 text-slate-300">{item.check}</p>
+                      <p className="mt-1">
+                        <a
+                          href={item.sourceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-[11px] text-slate-400 underline hover:text-slate-200"
+                        >
+                          {item.sourceLabel}
+                        </a>
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-3">
+                  <p className="font-semibold text-slate-200">
+                    Recommended Evaluation Sequence:
+                  </p>
+                  <ol className="mt-1 list-decimal space-y-1 pl-5 text-slate-300">
+                    {plan.evalSteps.map((step, i) => (
+                      <li key={i}>{step}</li>
+                    ))}
+                  </ol>
+                </div>
+              </div>
+            ))}
+          </div>
+        </details>
+      ) : null}
     </section>
   );
 }

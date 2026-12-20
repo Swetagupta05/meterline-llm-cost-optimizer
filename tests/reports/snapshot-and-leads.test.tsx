@@ -144,9 +144,12 @@ describe("/report/[id] public report page & LeadCaptureForm UI", () => {
       report.totals.display.finalMonthlyUsd
     );
 
-    // Zero leaked PII
+    // Zero leaked PII and no synthetic stub stacking misrepresentation on snapshot views
     expect(document.body.textContent).not.toContain("vip@secret-enterprise.com");
     expect(document.body.textContent).not.toContain("SecretEnterpriseInc");
+    expect(document.body.textContent).not.toContain(
+      "Cache/batch discounts do not stack"
+    );
   });
 
   it("scans the serialized public projection and rejects any key or label outside the strict allowlist", async () => {

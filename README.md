@@ -19,12 +19,13 @@ npm install
 cp .env.example .env.local
 npm run lint
 npm run typecheck
-npm test
+npm test        # 17 test files, 103 automated tests passing
 npm run build
 npm run dev
 ```
 
-- **Local UI without external keys:** The landing page, sample stack loader, manual 1–5 workload editor (`localStorage` draft persistence), live editable assumptions panel, deterministic `computeReport` engine, and results dashboard all run completely locally with zero API keys or network calls.
+- **Local UI without external keys:** The landing page, sample stack loader, OpenAI/Anthropic Console CSV usage importer (`Sample CSV` included), manual 1–5 workload editor (`localStorage` draft persistence + card duplication), live editable assumptions panel, deterministic `computeReport` engine, Stage 08 migration/eval CSV & Markdown export, and results dashboard all run completely locally with zero API keys or network calls.
+- **Launch & technical announcement draft:** [`LAUNCH_POST.md`](LAUNCH_POST.md) holds the Show HN / technical blog and X thread announcing Meterline.
 - **Stage 01 Catalogue CLI (no API key required):**
   ```bash
   npm run catalog:import          # Live public OpenRouter fetch (falls back to offline fixture on outage)
@@ -37,7 +38,7 @@ npm run dev
 
 ## Environment Variables (Names Only — Never Commit Secrets)
 
-Full configuration guidance lives in [`.env.example`](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/.env.example) and [`docs/DEPLOY.md`](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/docs/DEPLOY.md):
+Full configuration guidance lives in [`.env.example`](.env.example) and [`docs/DEPLOY.md`](docs/DEPLOY.md):
 
 - **Server-only (never `NEXT_PUBLIC_*`):** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `IP_HASH_SALT`, `RESEND_API_KEY`, `EMAIL_FROM`, `RESEND_DAILY_SEND_CAP`, `OPENROUTER_API_KEY`, `OPENROUTER_INTAKE_MODEL`, `LLM_DAILY_BUDGET_USD`
 - **Client-safe public:** `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_APP_URL`
@@ -46,11 +47,11 @@ Full configuration guidance lives in [`.env.example`](file:///c:/Users/Admin/Doc
 
 ## Deployment Instructions (Vercel + Supabase + Resend + OpenRouter)
 
-1. Follow the ordered 8-step migration runbook in [`docs/DEPLOY.md`](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/docs/DEPLOY.md) to apply `supabase/migrations/0001_stage01_catalog.sql` through `0005_budget_idempotency.sql` in exact numeric order.
-2. Verify RLS & `service_role` RPC permissions with [`scripts/concurrency-test.sql`](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/scripts/concurrency-test.sql).
+1. Follow the ordered 8-step migration runbook in [`docs/DEPLOY.md`](docs/DEPLOY.md) to apply `supabase/migrations/0001_stage01_catalog.sql` through `0005_budget_idempotency.sql` in exact numeric order.
+2. Verify RLS & `service_role` RPC permissions with [`scripts/concurrency-test.sql`](scripts/concurrency-test.sql).
 3. Configure a hard `$5.00` credit cap on `OPENROUTER_API_KEY` and set `OPENROUTER_INTAKE_MODEL` to one verified allowlisted intake model (`openai/gpt-6-luna`, `anthropic/claude-haiku-5-5`, `deepseek/deepseek-flash`, or `google/gemini-3.5-flash-lite`).
 4. Verify your Resend SPF/DKIM domain matching `EMAIL_FROM`.
-5. Set all 12 environment variables in Vercel Project Settings (`vercel.json` is configured), deploy `main`, and complete [`docs/LIVE_CHECKLIST.md`](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/docs/LIVE_CHECKLIST.md) (including live HTTP smoke checks and mobile Lighthouse audits).
+5. Set all 12 environment variables in Vercel Project Settings (`vercel.json` is configured), deploy `main`, and complete [`docs/LIVE_CHECKLIST.md`](docs/LIVE_CHECKLIST.md) (including live HTTP smoke checks and mobile Lighthouse audits).
 
 ---
 

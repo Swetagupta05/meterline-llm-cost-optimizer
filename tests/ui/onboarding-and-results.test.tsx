@@ -467,4 +467,84 @@ describe("AssumptionsPanel & ResultsDashboard rendering", () => {
     ).toBeTruthy();
     expect(screen.getByText(/Your current configuration is already cost-efficient/i)).toBeTruthy();
   });
+
+  it("renders top-3 model trade-offs, existing-discounts context, and deterministic migration guidance", () => {
+    const report = computeReport(
+      CATALOG,
+      toEngineWorkloads([
+        {
+          offeringId: "anthropic::claude-opus-5-5",
+          taskType: "code_generation",
+          qualityRequirement: "good_enough",
+          requestsPerMonth: 120_000,
+          avgInputTokens: 2_500,
+          avgOutputTokens: 600,
+          repeatedPrefixPct: 60,
+          batchEligiblePct: 30,
+          requiresToolCalling: true,
+          requiresStrictJson: true,
+          existingCacheHitPct: 20,
+          existingBatchPct: 10,
+        },
+      ]),
+      buildEngineAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS),
+      "2026-12-20"
+    );
+
+    render(<ResultsDashboard report={report} catalog={CATALOG} />);
+
+    // Existing discount list-price reference banner is visible
+    expect(screen.getByTestId("existing-optimizations-note").textContent).toMatch(
+      /never double-counted/i
+    );
+
+    // Top-3 alternatives display trade-off summaries and provenance links
+    expect(screen.getAllByText(/Trade-off:/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Pricing source/i).length).toBeGreaterThanOrEqual(1);
+
+    // Stage 08 deterministic migration & eval checklist panel renders
+    expect(screen.getByTestId("migration-guidance-panel").textContent).toMatch(
+      /Deterministic Migration & Evaluation Checklist/i
+    );
+    expect(screen.getByRole("button", { name: /Export Eval CSV/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Export Checklist/i })).toBeTruthy();
+  });
+
+  it("duplicates workload cards up to max 5 and imports usage CSV drafts cleanly without auto-calculating", async () => {
+    render(<MeterlineWorkspace catalog={CATALOG} initialRunDate="2026-12-20" />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Duplicate Workload 1" }));
+    expect(screen.getByText(/Your LLM Workloads \(2 \/ 5\)/i)).toBeTruthy();
+
+    const csvFile = new File(
+      [
+        "model,n_requests,n_context_tokens_total,n_generated_tokens_total,n_cached_context_tokens_total\n" +
+          "gpt-6.2-sol,80000,160000000,32000000,64000000\n",
+      ],
+      "openai-usage.csv",
+      { type: "text/csv" }
+    );
+    Object.defineProperty(csvFile, "text", {
+      value: async () =>
+        "model,n_requests,n_context_tokens_total,n_generated_tokens_total,n_cached_context_tokens_total\n" +
+        "gpt-6.2-sol,80000,160000000,32000000,64000000\n",
+    });
+
+    const input = document.getElementById("usage-csv-upload") as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [csvFile] } });
+
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toMatch(
+        /Imported 1 workload\(s\) from 1 CSV row\(s\)/i
+      );
+    });
+
+    expect(
+      screen.getAllByText(/Imported from CSV, please check/i).length
+    ).toBeGreaterThanOrEqual(5);
+    expect(screen.queryByText("Cost Optimization Report")).toBeNull();
+    expect((document.getElementById("w-0-requests") as HTMLInputElement).value).toBe(
+      "80000"
+    );
+  });
 });

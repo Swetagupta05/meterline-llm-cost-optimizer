@@ -4,6 +4,7 @@ import Link from "next/link";
 import React, { useState } from "react";
 import type { VerifiedCatalogEntry } from "@/lib/pricing/verified-schema";
 import type { PublicReportProjection } from "@/lib/workloads/snapshot-types";
+import { LeadCaptureForm } from "./LeadCaptureForm";
 import { ResultsDashboard } from "./ResultsDashboard";
 
 interface PublicReportViewProps {
@@ -215,7 +216,21 @@ export function PublicReportView({ projection }: PublicReportViewProps) {
           </div>
         </section>
 
-        <ResultsDashboard report={report} catalog={storedCatalogStubs} />
+        <ResultsDashboard
+          report={report}
+          catalog={storedCatalogStubs}
+          isSnapshotView={true}
+        />
+
+        <LeadCaptureForm
+          reportId={projection.id}
+          reportUrl={`/report/${projection.id}`}
+          defaultPurpose={
+            report.totals.monthlySavingsMicroUsd >= 1_000_000_000n
+              ? "book_consultation"
+              : "save_report"
+          }
+        />
       </main>
     </div>
   );

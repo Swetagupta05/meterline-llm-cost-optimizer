@@ -19,7 +19,7 @@ interface IntakeExtractorProps {
 }
 
 const EXAMPLE_DESCRIPTION =
-  "1) Customer support triage bot using Claude Sonnet 4.6 on Anthropic direct: 450,000 calls/month, ~2,800 input tokens (75% repeated system prompt) and 350 output tokens, requires tool calling and strict JSON output.\n2) Nightly document summary batch pipeline using GPT-5 on OpenAI: 120,000 calls/month, 4,000 input tokens and 600 output tokens, 90% batch-eligible.";
+  "1) Customer support triage bot using Claude Sonnet 5.5 on Anthropic direct: 450,000 calls/month, ~2,800 input tokens (75% repeated system prompt) and 350 output tokens, requires tool calling and strict JSON output.\n2) Nightly document summary batch pipeline using GPT-6.2 Sol on OpenAI: 120,000 calls/month, 4,000 input tokens and 600 output tokens, 90% batch-eligible.";
 
 interface IntakeApiResponse {
   ok?: boolean;
@@ -178,7 +178,7 @@ export function IntakeExtractor({
               setDescription(e.target.value);
               if (errorMessage) setErrorMessage(null);
             }}
-            placeholder="Example: Support bot on Claude Sonnet 4.6 handling 300k calls/month (~2,000 input tokens, 70% repeated system prompt, 300 output tokens, tool calling needed)..."
+            placeholder="Example: Support bot on Claude Sonnet 5.5 handling 300k calls/month (~2,000 input tokens, 70% repeated system prompt, 300 output tokens, tool calling needed)..."
             aria-describedby="intake-help intake-char-count"
             aria-invalid={Boolean(errorMessage)}
             className="mt-1.5 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-500 focus:outline-none"

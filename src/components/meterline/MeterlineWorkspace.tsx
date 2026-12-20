@@ -11,6 +11,10 @@ import {
   type ExtractedWorkload,
 } from "@/lib/intake/schema";
 import {
+  CsvImportError,
+  parseUsageCsvToWorkloads,
+} from "@/lib/workloads/csv-import";
+import {
   buildEngineAssumptions,
   buildSampleStack,
   createCalculateReportSchema,
@@ -66,6 +70,11 @@ export function MeterlineWorkspace({
   const [draftSourcesList, setDraftSourcesList] = useState<
     Array<ExtractedFieldSources | undefined>
   >([]);
+  const [draftOrigin, setDraftOrigin] = useState<"ai" | "csv">("ai");
+  const [csvStatus, setCsvStatus] = useState<{
+    kind: "info" | "error";
+    text: string;
+  } | null>(null);
   const [assumptions, setAssumptions] = useState<EditableAssumptions>(
     DEFAULT_EDITABLE_ASSUMPTIONS
   );
@@ -147,6 +156,8 @@ export function MeterlineWorkspace({
     const sample = buildSampleStack(catalog);
     setWorkloads(sample);
     setDraftSourcesList([]);
+    setDraftOrigin("ai");
+    setCsvStatus(null);
     setErrors({});
     setMaxLimitNotice(null);
     setConfirmedWorkloads(null);
@@ -160,12 +171,66 @@ export function MeterlineWorkspace({
     const { drafts, sources } = toEditableDraftsFromIntake(extracted);
     setWorkloads(drafts);
     setDraftSourcesList(sources);
+    setDraftOrigin("ai");
+    setCsvStatus(null);
     setErrors({});
     setMaxLimitNotice(null);
     setConfirmedWorkloads(null);
     setReport(null);
     setSavedSnapshot(null);
     setSnapshotError(null);
+  };
+
+  const handleDuplicateWorkload = (index: number) => {
+    if (workloads.length >= MAX_WORKLOADS) {
+      setMaxLimitNotice(
+        `Maximum of ${MAX_WORKLOADS} workloads reached. Remove one before adding another.`
+      );
+      return;
+    }
+    const target = workloads[index];
+    if (!target) return;
+    setMaxLimitNotice(null);
+    setSavedSnapshot(null);
+    setWorkloads((prev) => [
+      ...prev.slice(0, index + 1),
+      { ...target, id: undefined },
+      ...prev.slice(index + 1),
+    ]);
+    setDraftSourcesList((prev) => [
+      ...prev.slice(0, index + 1),
+      prev[index],
+      ...prev.slice(index + 1),
+    ]);
+  };
+
+  const handleCsvImport = (csvText: string) => {
+    try {
+      const parsed = parseUsageCsvToWorkloads(csvText, catalog);
+      setWorkloads(parsed.workloads);
+      setDraftSourcesList(parsed.fieldSources);
+      setDraftOrigin("csv");
+      setErrors({});
+      setMaxLimitNotice(null);
+      setConfirmedWorkloads(null);
+      setReport(null);
+      setSavedSnapshot(null);
+      setSnapshotError(null);
+      const extraNotes =
+        parsed.summaryNotes.length > 0 ? ` ${parsed.summaryNotes.join(" ")}` : "";
+      setCsvStatus({
+        kind: "info",
+        text: `Imported ${parsed.workloads.length} workload(s) from ${parsed.rowCount} CSV row(s) (${parsed.detectedFormat.replace("_", " ")}). Review marked fields and click Calculate Savings.${extraNotes}`,
+      });
+    } catch (err) {
+      setCsvStatus({
+        kind: "error",
+        text:
+          err instanceof CsvImportError
+            ? err.message
+            : "Unable to parse usage CSV file (expected OpenAI, Anthropic, or Meterline columns under 256 KB).",
+      });
+    }
   };
 
   const handleSkipManual = () => {
@@ -233,6 +298,8 @@ export function MeterlineWorkspace({
     }
     setWorkloads([createEmptyWorkload(defaultOfferingId)]);
     setDraftSourcesList([]);
+    setDraftOrigin("ai");
+    setCsvStatus(null);
     setAssumptions(DEFAULT_EDITABLE_ASSUMPTIONS);
     setConfirmedWorkloads(null);
     setReport(null);
@@ -454,13 +521,20 @@ export function MeterlineWorkspace({
           catalog={catalog}
           workloads={workloads}
           draftSources={draftSourcesList}
+          draftOrigin={draftOrigin}
           errors={errors}
           maxLimitNotice={maxLimitNotice}
+          csvStatus={csvStatus}
           isSubmitting={false}
           hasRestoredDraft={hasRestoredDraft}
           onAddWorkload={handleAddWorkload}
+          onDuplicateWorkload={handleDuplicateWorkload}
           onRemoveWorkload={handleRemoveWorkload}
           onUpdateWorkload={handleUpdateWorkload}
+          onCsvTextImport={handleCsvImport}
+          onCsvImportError={(message) =>
+            setCsvStatus({ kind: "error", text: message })
+          }
           onClearDraft={handleClearDraft}
           onSubmit={handleSubmit}
         />
