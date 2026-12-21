@@ -32,7 +32,7 @@ Everything below requires live external credentials (**Supabase**, **Resend**, *
 | Check | Command / Verification Action | Result | Notes |
 |---|---|---|---|
 | Migrations `0001`–`0005` applied in order | Apply `0001` -> `0002` -> `0003` -> `0004` -> `0005` per `docs/DEPLOY.md` | `[ ] PASS  [ ] FAIL` | |
-| RPC privilege isolation (`Part A2` of `scripts/concurrency-test.sql`) | Verify `has_function_privilege` = `false` for `public`/`anon`/`authenticated` and `true` for `service_role` on all 4 RPCs | `[ ] PASS  [ ] FAIL` | |
+| RPC privilege isolation (`Part A2` of `scripts/concurrency-test.sql`) | Verify `has_function_privilege` = `false` for `public`/`anon`/`authenticated`, `true` for `service_role` on active RPCs (`check_and_increment_rate_limit`, `reserve_daily_llm_budget_v2`, `settle_or_release_daily_budget`), and `false` for revoked v1 `reserve_daily_llm_budget` | `[ ] PASS  [ ] FAIL` | |
 | Non-empty RLS isolation (`Part A3` & `Part B1` of `scripts/concurrency-test.sql`) | Verify `anon`/`authenticated` get `42501` or `0` rows across all 12 tables (including seeded `reports`, `leads`, `rate_limits`, `budget_ledger`, `budget_reservations`) | `[ ] PASS  [ ] FAIL` | |
 | Rate limit RPC (`check_and_increment_rate_limit`) | Calls `1..5` allowed=`true`, call `6` allowed=`false` (`Part A4`) | `[ ] PASS  [ ] FAIL` | |
 | Idempotent settlement & state guards (`Part A4`) | Verify `reserve_v2`, duplicate retry, terminal UUID `reserved=false`, overrun accounting, `released`, `kept_conservative`, `NULL` & `>50M` rejections | `[ ] PASS  [ ] FAIL` | |

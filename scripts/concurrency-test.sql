@@ -135,10 +135,41 @@ order by table_checked, role_checked;
 begin;
   set local role service_role;
 
-  -- 1. Rate-limit RPC under service_role (calls 1..5 true, call 6 false)
-  select call_num, r.*
-  from generate_series(1, 6) as call_num,
-       lateral public.check_and_increment_rate_limit('sql-smoke-ip-hash', 'intake', 60, 5) as r;
+  -- 1. Rate-limit RPC under service_role: 6 sequential calls in a PL/pgSQL loop
+  --    (avoids PostgreSQL planner caching an uncorrelated LATERAL call on generate_series)
+  do $$
+  declare
+    v_call integer;
+    v_allowed boolean;
+    v_current_count integer;
+    v_reset_at timestamptz;
+  begin
+    for v_call in 1..6 loop
+      select r.allowed, r.current_count, r.reset_at
+        into strict v_allowed, v_current_count, v_reset_at
+      from public.check_and_increment_rate_limit('sql-smoke-ip-hash', 'intake', 60, 5) as r;
+
+      if v_current_count <> v_call then
+        raise exception 'Rate-limit count mismatch on call %: expected %, got %',
+          v_call, v_call, v_current_count;
+      end if;
+
+      if v_call <= 5 and not v_allowed then
+        raise exception 'Expected call % of 5 to be allowed, got allowed=% (count=%)',
+          v_call, v_allowed, v_current_count;
+      end if;
+
+      if v_call = 6 and v_allowed then
+        raise exception 'Expected call 6 (> max 5) to be rejected, got allowed=% (count=%)',
+          v_allowed, v_current_count;
+      end if;
+
+      if v_reset_at is null then
+        raise exception 'Expected non-null reset_at on call %', v_call;
+      end if;
+    end loop;
+  end;
+  $$;
 
   -- 2. Reserve v2 + idempotent duplicate UUID retry (same amount while still reserved)
   select 'reserve_first' as step, *
