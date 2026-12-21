@@ -83,3 +83,21 @@ Measured directly from repository dataset (`schemaVersion: "2.0"`, `generatedAt:
 - **Testing quality (9 / 10):** `94` automated tests across 15 files including differential fuzzing, failure/http/DOM tests; `-1` until live Postgres & provider smoke tests pass.
 - **Observability & operational readiness (8 / 10):** Structured zero-PII logging + `X-Request-Id`, readiness-separated `/api/health`, ordered runbook & smoke scripts; `-2` pending live dashboard/alert verification.
 - **Total Honest Score:** **87 / 100** (strong local/architectural engineering foundation; remaining points explicitly held back until live Supabase, Resend, OpenRouter, `npm audit`, and Lighthouse verification complete).
+
+
+---
+
+## G. Latest CI Verification (2026-12-21)
+
+The repository's latest main-branch commit at the time of this report, `78c1cff60c6250e1ef659d37fd12dcfe11913191`, passed GitHub Actions CI run [#36](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50878647811).
+
+Verified workflow steps:
+- `npm ci` — passed
+- `npm run lint` — passed
+- `npm run typecheck` — passed
+- `npm test` — 17 test files and 103 tests passed
+- `npm run build` — passed; Next.js production compilation completed in 8.1 seconds
+
+The latest CI build reported `/` at 20.8 kB / 168 kB First Load JS and `/report/[id]` at 2.64 kB / 150 kB First Load JS. See [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md) for the complete route table.
+
+**Scope limitation:** This CI run does not execute live Supabase migrations/RLS/concurrency checks, provider-side OpenRouter credit-cap verification, Resend delivery, Vercel production smoke tests, or mobile Lighthouse. Those remain explicitly NOT VERIFIED until performed against the real external accounts and deployed site.
