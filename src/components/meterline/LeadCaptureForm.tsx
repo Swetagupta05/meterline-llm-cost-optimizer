@@ -109,28 +109,28 @@ export function LeadCaptureForm({
   return (
     <section
       aria-labelledby="lead-capture-heading"
-      className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6"
+      className="rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5"
     >
       <h3
         id="lead-capture-heading"
-        className="text-lg font-semibold text-white"
+        className="text-base font-semibold text-zinc-100"
       >
         Email This Report Link
       </h3>
-      <p className="mt-1 text-xs text-slate-300">
-        Receive a copy of <code>{reportUrl}</code> in your inbox. Only the
-        report link is emailed—raw workload inputs and prompts are never
-        included.
+      <p className="mt-1 text-xs leading-relaxed text-zinc-400">
+        Sends only your link to{" "}
+        <code className="break-all text-blue-300">{reportUrl}</code> (plus an
+        optional review request). Raw inputs are never emailed.
       </p>
 
       <form onSubmit={handleSubmit} noValidate className="mt-4 space-y-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <div>
             <label
               htmlFor="lead-email"
-              className="block text-sm font-medium text-slate-200"
+              className="block text-xs font-medium text-zinc-300"
             >
-              Work Email
+              Work Email <span aria-hidden="true" className="text-blue-400">*</span>
             </label>
             <input
               id="lead-email"
@@ -144,7 +144,7 @@ export function LeadCaptureForm({
               }
               onChange={(e) => setEmail(e.target.value)}
               placeholder="alex@company.com"
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              className="mt-1 min-h-[40px] w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100"
             />
             {fieldErrors.email ? (
               <p id="lead-email-error" className="mt-1 text-xs text-rose-300">
@@ -156,10 +156,10 @@ export function LeadCaptureForm({
           <div>
             <label
               htmlFor="lead-company"
-              className="block text-sm font-medium text-slate-200"
+              className="block text-xs font-medium text-zinc-300"
             >
               Company Name{" "}
-              <span className="font-normal text-slate-400">(optional)</span>
+              <span className="font-normal text-zinc-500">(optional)</span>
             </label>
             <input
               id="lead-company"
@@ -167,23 +167,23 @@ export function LeadCaptureForm({
               maxLength={120}
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              className="mt-1 min-h-[40px] w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100"
             />
           </div>
 
           <div>
             <label
               htmlFor="lead-role"
-              className="block text-sm font-medium text-slate-200"
+              className="block text-xs font-medium text-zinc-300"
             >
               Role{" "}
-              <span className="font-normal text-slate-400">(optional)</span>
+              <span className="font-normal text-zinc-500">(optional)</span>
             </label>
             <select
               id="lead-role"
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              className="mt-1 min-h-[40px] w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100"
             >
               <option value="">Select role...</option>
               <option value="engineering_lead">Engineering Lead</option>
@@ -197,16 +197,16 @@ export function LeadCaptureForm({
           <div>
             <label
               htmlFor="lead-spendBand"
-              className="block text-sm font-medium text-slate-200"
+              className="block text-xs font-medium text-zinc-300"
             >
               Monthly LLM Spend{" "}
-              <span className="font-normal text-slate-400">(optional)</span>
+              <span className="font-normal text-zinc-500">(optional)</span>
             </label>
             <select
               id="lead-spendBand"
               value={monthlySpendBand}
               onChange={(e) => setMonthlySpendBand(e.target.value)}
-              className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+              className="mt-1 min-h-[40px] w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3 py-1.5 text-sm text-zinc-100"
             >
               <option value="">Select range...</option>
               <option value="under_1k">Under $1,000 / mo</option>
@@ -218,29 +218,29 @@ export function LeadCaptureForm({
         </div>
 
         <fieldset className="space-y-2">
-          <legend className="text-xs font-medium text-slate-300">
+          <legend className="text-xs font-medium text-zinc-300">
             Request type
           </legend>
-          <div className="flex flex-wrap gap-4 text-sm text-slate-200">
-            <label className="flex items-center gap-2">
+          <div className="flex flex-wrap gap-4 text-xs text-zinc-200">
+            <label className="flex min-h-[36px] items-center gap-2">
               <input
                 type="radio"
                 name="purpose"
                 value="save_report"
                 checked={purpose === "save_report"}
                 onChange={() => setPurpose("save_report")}
-                className="accent-emerald-400"
+                className="accent-blue-500"
               />
               Email me this report link
             </label>
-            <label className="flex items-center gap-2">
+            <label className="flex min-h-[36px] items-center gap-2">
               <input
                 type="radio"
                 name="purpose"
                 value="book_consultation"
                 checked={purpose === "book_consultation"}
                 onChange={() => setPurpose("book_consultation")}
-                className="accent-emerald-400"
+                className="accent-blue-500"
               />
               Email link + request architecture review
             </label>
@@ -248,7 +248,7 @@ export function LeadCaptureForm({
         </fieldset>
 
         <div>
-          <label className="flex min-h-[44px] items-start gap-2.5 text-xs text-slate-200">
+          <label className="flex min-h-[40px] items-start gap-2.5 text-xs text-zinc-300">
             <input
               id="lead-consent"
               type="checkbox"
@@ -260,7 +260,7 @@ export function LeadCaptureForm({
                   : undefined
               }
               onChange={(e) => setConsentTransactional(e.target.checked)}
-              className="mt-0.5 h-4 w-4 accent-emerald-400"
+              className="mt-0.5 h-4 w-4 accent-blue-500"
             />
             <span>
               Send me this transactional report link email (no marketing spam;
@@ -279,10 +279,10 @@ export function LeadCaptureForm({
             role={statusMessage.kind === "success" ? "status" : "alert"}
             className={
               statusMessage.kind === "success"
-                ? "rounded-lg border border-emerald-500/50 bg-emerald-950/40 p-3 text-xs text-emerald-200"
+                ? "rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3 text-xs text-emerald-200"
                 : statusMessage.kind === "partial_failure"
-                  ? "rounded-lg border border-amber-500/60 bg-amber-950/40 p-3 text-xs text-amber-200"
-                  : "rounded-lg border border-rose-500/60 bg-rose-950/40 p-3 text-xs text-rose-200"
+                  ? "rounded-lg border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-200"
+                  : "rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200"
             }
           >
             {statusMessage.text}
@@ -292,7 +292,7 @@ export function LeadCaptureForm({
         <button
           type="submit"
           disabled={isSubmitting}
-          className="min-h-[44px] rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-[42px] rounded-lg bg-blue-500 px-5 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-400 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? "Sending..." : "Email Report Link"}
         </button>

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Meterline — LLM Cost Optimizer",
+  title: "Meterline — LLM FinOps & Cost Optimizer",
   description:
-    "Evidence-driven LLM cost optimizer with deterministic cost modeling and provenance-backed pricing.",
+    "Model multi-workload LLM API spend across six provider families with deterministic pricing, capability gating, and marginal lever attribution.",
 };
 
 export default function RootLayout({
@@ -14,7 +14,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased">
+      <body className="min-h-screen bg-[#09090b] text-zinc-100 antialiased selection:bg-blue-500/30 selection:text-blue-100">
         {children}
       </body>
     </html>

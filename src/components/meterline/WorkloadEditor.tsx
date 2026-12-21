@@ -42,24 +42,32 @@ interface WorkloadEditorProps {
 function formatModelOptionLabel(model: VerifiedCatalogEntry): string {
   const priceLabel =
     model.inputUsdPer1m !== null && model.outputUsdPer1m !== null
-      ? `$${model.inputUsdPer1m}/$${model.outputUsdPer1m} per 1M`
-      : "pricing unknown";
+      ? `$${model.inputUsdPer1m} in / $${model.outputUsdPer1m} out per 1M`
+      : "Pricing pending";
   const hostNote =
-    model.creator !== model.hostProvider ? ` hosted on ${model.hostProvider}` : "";
+    model.creator !== model.hostProvider ? ` (via ${model.hostProvider})` : "";
   const statusTag =
-    model.verificationStatus === "verified" ? "verified" : "unverified fields";
-  return `${model.creator} / ${model.modelId}${hostNote} — ${priceLabel} (${statusTag})`;
+    model.verificationStatus === "verified" ? "" : " · partial";
+  return `${model.creator} · ${model.modelId}${hostNote} — ${priceLabel}${statusTag}`;
 }
 
-function formatFieldSourceLabel(source: FieldSource): string {
+function formatCompactSource(source: FieldSource): string {
   switch (source) {
     case "explicit":
       return "Explicit";
     case "inferred":
       return "Inferred";
     case "unknown":
-      return "Unknown — fill manually";
+      return "Needs input";
   }
+}
+
+function formatTokenScale(tokens: number): string {
+  if (!Number.isFinite(tokens) || tokens <= 0) return "0";
+  if (tokens >= 1_000_000_000) return `${(tokens / 1_000_000_000).toFixed(1)}B`;
+  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
+  if (tokens >= 1_000) return `${(tokens / 1_000).toFixed(1)}K`;
+  return String(Math.round(tokens));
 }
 
 function DraftFieldBadge({
@@ -72,17 +80,28 @@ function DraftFieldBadge({
   if (!source) return null;
   const toneClass =
     source === "unknown"
-      ? "border-rose-500/60 bg-rose-950/60 text-rose-200"
+      ? "border-rose-500/40 bg-rose-950/50 text-rose-200"
       : source === "inferred"
-        ? "border-amber-500/60 bg-amber-950/60 text-amber-200"
-        : "border-sky-500/60 bg-sky-950/60 text-sky-200";
-  const prefix =
+        ? "border-amber-500/40 bg-amber-950/50 text-amber-200"
+        : "border-blue-500/40 bg-blue-950/50 text-blue-200";
+  const srPrefix =
     origin === "csv" ? "Imported from CSV, please check" : "AI-drafted, please check";
+  const visualTag = origin === "csv" ? "CSV" : "AI";
   return (
     <span
-      className={`ml-2 inline-flex items-center rounded border px-1.5 py-0.5 text-[11px] font-medium ${toneClass}`}
+      title={`${srPrefix} (${formatCompactSource(source)})`}
+      className={`ml-1.5 inline-flex items-center rounded border px-1.5 py-0.2 text-[10px] font-medium ${toneClass}`}
     >
-      {prefix} ({formatFieldSourceLabel(source)})
+      <span className="sr-only">{srPrefix} </span>
+      {visualTag} · {formatCompactSource(source)}
+    </span>
+  );
+}
+
+function RequiredMark() {
+  return (
+    <span aria-hidden="true" className="ml-0.5 text-blue-400">
+      *
     </span>
   );
 }
@@ -154,18 +173,18 @@ export function WorkloadEditor({
   };
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <form id="workloads-section" onSubmit={onSubmit} noValidate className="space-y-5">
+      {/* Toolbar */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-xl font-semibold text-white">
+          <h2 className="text-base font-semibold text-zinc-50">
             Your LLM Workloads ({workloads.length} / {MAX_WORKLOADS})
           </h2>
-          <p className="mt-1 text-sm text-slate-300">
-            Enter up to {MAX_WORKLOADS} production workloads using verified catalog
-            models. Zero-request and zero-token lines are blocked so every estimate
-            starts from real traffic.
+          <p className="mt-0.5 text-xs text-zinc-400">
+            Configure monthly traffic, token averages, and optimization eligibility.
           </p>
         </div>
+
         <div className="flex flex-wrap items-center gap-2">
           {onCsvTextImport ? (
             <>
@@ -180,14 +199,14 @@ export function WorkloadEditor({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="min-h-[44px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 hover:border-slate-500 hover:bg-slate-800"
+                className="min-h-[38px] rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:bg-white/[0.07]"
               >
                 Import Usage CSV
               </button>
               <button
                 type="button"
                 onClick={handleDownloadSampleCsv}
-                className="min-h-[44px] rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 hover:border-slate-600"
+                className="min-h-[38px] rounded-lg border border-white/[0.08] bg-transparent px-3 py-1.5 text-xs font-medium text-zinc-400 transition-colors hover:border-white/[0.15] hover:text-zinc-200"
               >
                 Sample CSV
               </button>
@@ -197,7 +216,7 @@ export function WorkloadEditor({
             <button
               type="button"
               onClick={onClearDraft}
-              className="min-h-[44px] rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-sm font-medium text-slate-200 hover:border-slate-500 hover:bg-slate-800"
+              className="min-h-[38px] rounded-lg border border-white/[0.1] bg-white/[0.03] px-3 py-1.5 text-xs font-medium text-zinc-300 transition-colors hover:bg-white/[0.07]"
             >
               Clear draft
             </button>
@@ -205,7 +224,7 @@ export function WorkloadEditor({
           <button
             type="button"
             onClick={onAddWorkload}
-            className="min-h-[44px] rounded-lg border border-emerald-500/60 bg-emerald-950/50 px-4 py-2 text-sm font-medium text-emerald-200 hover:bg-emerald-900/60"
+            className="min-h-[38px] rounded-lg border border-blue-500/40 bg-blue-500/10 px-3.5 py-1.5 text-xs font-medium text-blue-300 transition-colors hover:bg-blue-500/20"
           >
             + Add Workload
           </button>
@@ -217,8 +236,8 @@ export function WorkloadEditor({
           role={csvStatus.kind === "error" ? "alert" : "status"}
           className={
             csvStatus.kind === "error"
-              ? "rounded-lg border border-rose-500/60 bg-rose-950/40 px-4 py-2.5 text-sm text-rose-100"
-              : "rounded-lg border border-sky-500/40 bg-sky-950/40 px-4 py-2.5 text-sm text-sky-100"
+              ? "rounded-lg border border-rose-500/40 bg-rose-950/30 px-3.5 py-2.5 text-xs text-rose-200"
+              : "rounded-lg border border-blue-500/30 bg-blue-950/30 px-3.5 py-2.5 text-xs text-blue-200"
           }
         >
           {csvStatus.text}
@@ -228,7 +247,7 @@ export function WorkloadEditor({
       {maxLimitNotice ? (
         <p
           role="status"
-          className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-4 py-2.5 text-sm text-amber-200"
+          className="rounded-lg border border-amber-500/40 bg-amber-950/30 px-3.5 py-2.5 text-xs text-amber-200"
         >
           {maxLimitNotice}
         </p>
@@ -237,13 +256,13 @@ export function WorkloadEditor({
       {errorEntries.length > 0 ? (
         <div
           role="alert"
-          className="rounded-lg border border-rose-500/60 bg-rose-950/40 p-4 text-sm text-rose-100"
+          className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-3.5 text-xs text-rose-200"
         >
           <p className="font-semibold">
-            Please fix {errorEntries.length} validation issue
+            Fix {errorEntries.length} validation issue
             {errorEntries.length === 1 ? "" : "s"} before calculating:
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-5">
+          <ul className="mt-1.5 list-disc space-y-1 pl-5">
             {errorEntries.map(([pathKey, message]) => (
               <li key={pathKey}>{message}</li>
             ))}
@@ -251,7 +270,7 @@ export function WorkloadEditor({
         </div>
       ) : null}
 
-      <div className="space-y-5">
+      <div className="space-y-4">
         {workloads.map((workload, index) => {
           const sources = draftSources?.[index];
           const prefix = `workloads.${index}`;
@@ -268,26 +287,50 @@ export function WorkloadEditor({
             Number.isFinite(workload.existingBatchPct) &&
             workload.batchEligiblePct < workload.existingBatchPct;
 
+          const hasValidScale =
+            Number.isFinite(workload.requestsPerMonth) &&
+            workload.requestsPerMonth > 0 &&
+            Number.isFinite(workload.avgInputTokens) &&
+            workload.avgInputTokens > 0 &&
+            Number.isFinite(workload.avgOutputTokens) &&
+            workload.avgOutputTokens > 0;
+
+          const monthlyInTokens = hasValidScale
+            ? workload.requestsPerMonth * workload.avgInputTokens
+            : 0;
+          const monthlyOutTokens = hasValidScale
+            ? workload.requestsPerMonth * workload.avgOutputTokens
+            : 0;
+
           return (
             <section
               key={index}
               aria-labelledby={`workload-heading-${index}`}
-              className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6"
+              className="rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
-                <h3
-                  id={`workload-heading-${index}`}
-                  className="text-base font-semibold text-white"
-                >
-                  Workload {index + 1}
-                </h3>
-                <div className="flex flex-wrap items-center gap-2">
+              {/* Card Header */}
+              <div className="flex flex-col gap-2.5 border-b border-white/[0.06] pb-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <h3
+                    id={`workload-heading-${index}`}
+                    className="text-sm font-semibold text-zinc-100"
+                  >
+                    Workload {index + 1}
+                  </h3>
+                  {hasValidScale ? (
+                    <span className="rounded bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium tabular-nums text-zinc-400">
+                      {formatTokenScale(monthlyInTokens)} in ·{" "}
+                      {formatTokenScale(monthlyOutTokens)} out / mo
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex items-center gap-2">
                   {onDuplicateWorkload ? (
                     <button
                       type="button"
                       onClick={() => onDuplicateWorkload(index)}
                       aria-label={`Duplicate Workload ${index + 1}`}
-                      className="min-h-[44px] rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 hover:border-slate-500 hover:text-white"
+                      className="min-h-[34px] rounded-md border border-white/[0.08] bg-white/[0.02] px-2.5 py-1 text-xs font-medium text-zinc-300 transition-colors hover:bg-white/[0.07] hover:text-zinc-100"
                     >
                       Duplicate
                     </button>
@@ -297,7 +340,7 @@ export function WorkloadEditor({
                       type="button"
                       onClick={() => onRemoveWorkload(index)}
                       aria-label={`Remove Workload ${index + 1}`}
-                      className="min-h-[44px] rounded-lg border border-slate-700 px-3 py-1.5 text-sm text-slate-300 hover:border-rose-500/60 hover:text-rose-200"
+                      className="min-h-[34px] rounded-md border border-white/[0.08] bg-white/[0.02] px-2.5 py-1 text-xs font-medium text-zinc-400 transition-colors hover:border-rose-500/40 hover:text-rose-200"
                     >
                       Remove
                     </button>
@@ -305,396 +348,446 @@ export function WorkloadEditor({
                 </div>
               </div>
 
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                <div>
-                  <label
-                    htmlFor={`w-${index}-taskType`}
-                    className="block text-sm font-medium text-slate-200"
-                  >
-                    Task Type
-                    <DraftFieldBadge source={sources?.taskType} origin={draftOrigin} />
-                  </label>
-                  <select
-                    id={`w-${index}-taskType`}
-                    value={workload.taskType}
-                    onChange={(e) =>
-                      onUpdateWorkload(
-                        index,
-                        "taskType",
-                        e.target.value as TaskType
-                      )
-                    }
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  >
-                    {TASK_TYPE_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label
-                    htmlFor={`w-${index}-offeringId`}
-                    className="block text-sm font-medium text-slate-200"
-                  >
-                    Current Model Offering
-                    <DraftFieldBadge source={sources?.offeringId} origin={draftOrigin} />
-                  </label>
-                  <select
-                    id={`w-${index}-offeringId`}
-                    value={workload.offeringId}
-                    aria-invalid={Boolean(errOffering)}
-                    aria-describedby={
-                      errOffering ? `w-${index}-offeringId-error` : undefined
-                    }
-                    onChange={(e) =>
-                      onUpdateWorkload(index, "offeringId", e.target.value)
-                    }
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  >
-                    {workload.offeringId === "" ? (
-                      <option value="" disabled>
-                        Unknown model — pick manually from verified catalog...
-                      </option>
-                    ) : null}
-                    {catalog.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {formatModelOptionLabel(m)}
-                      </option>
-                    ))}
-                  </select>
-                  {errOffering ? (
-                    <p
-                      id={`w-${index}-offeringId-error`}
-                      className="mt-1 text-xs text-rose-300"
+              <div className="mt-4 space-y-4">
+                {/* Row 1: Identity & Model */}
+                <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-12">
+                  <div className="min-w-0 lg:col-span-4">
+                    <label
+                      htmlFor={`w-${index}-taskType`}
+                      className="block text-xs font-medium text-zinc-300"
                     >
-                      {errOffering}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor={`w-${index}-quality`}
-                    className="block text-sm font-medium text-slate-200"
-                  >
-                    Quality Requirement
-                    <DraftFieldBadge source={sources?.qualityRequirement} origin={draftOrigin} />
-                  </label>
-                  <select
-                    id={`w-${index}-quality`}
-                    value={workload.qualityRequirement}
-                    onChange={(e) =>
-                      onUpdateWorkload(
-                        index,
-                        "qualityRequirement",
-                        e.target.value as QualityRequirement
-                      )
-                    }
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  >
-                    {QUALITY_REQUIREMENT_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor={`w-${index}-requests`}
-                    className="block text-sm font-medium text-slate-200"
-                  >
-                    Requests / Month{" "}
-                    <span className="font-normal text-slate-400">
-                      (calls/month)
-                    </span>
-                    <DraftFieldBadge source={sources?.requestsPerMonth} origin={draftOrigin} />
-                  </label>
-                  <input
-                    id={`w-${index}-requests`}
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={100_000_000}
-                    value={
-                      Number.isNaN(workload.requestsPerMonth)
-                        ? ""
-                        : workload.requestsPerMonth
-                    }
-                    aria-invalid={Boolean(errReq)}
-                    aria-describedby={
-                      errReq ? `w-${index}-requests-error` : undefined
-                    }
-                    onChange={(e) =>
-                      onUpdateWorkload(
-                        index,
-                        "requestsPerMonth",
-                        parseNumericInput(e.target.value)
-                      )
-                    }
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  />
-                  {errReq ? (
-                    <p
-                      id={`w-${index}-requests-error`}
-                      className="mt-1 text-xs text-rose-300"
-                    >
-                      {errReq}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor={`w-${index}-avgInputTokens`}
-                    className="block text-sm font-medium text-slate-200"
-                  >
-                    Avg Input Tokens{" "}
-                    <span className="font-normal text-slate-400">
-                      (tokens/call)
-                    </span>
-                    <DraftFieldBadge source={sources?.avgInputTokens} origin={draftOrigin} />
-                  </label>
-                  <input
-                    id={`w-${index}-avgInputTokens`}
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={2_000_000}
-                    value={
-                      Number.isNaN(workload.avgInputTokens)
-                        ? ""
-                        : workload.avgInputTokens
-                    }
-                    aria-invalid={Boolean(errIn)}
-                    aria-describedby={
-                      errIn ? `w-${index}-avgInputTokens-error` : undefined
-                    }
-                    onChange={(e) =>
-                      onUpdateWorkload(
-                        index,
-                        "avgInputTokens",
-                        parseNumericInput(e.target.value)
-                      )
-                    }
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  />
-                  {errIn ? (
-                    <p
-                      id={`w-${index}-avgInputTokens-error`}
-                      className="mt-1 text-xs text-rose-300"
-                    >
-                      {errIn}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor={`w-${index}-avgOutputTokens`}
-                    className="block text-sm font-medium text-slate-200"
-                  >
-                    Avg Output Tokens{" "}
-                    <span className="font-normal text-slate-400">
-                      (tokens/call)
-                    </span>
-                    <DraftFieldBadge source={sources?.avgOutputTokens} origin={draftOrigin} />
-                  </label>
-                  <input
-                    id={`w-${index}-avgOutputTokens`}
-                    type="number"
-                    inputMode="numeric"
-                    min={1}
-                    max={200_000}
-                    value={
-                      Number.isNaN(workload.avgOutputTokens)
-                        ? ""
-                        : workload.avgOutputTokens
-                    }
-                    aria-invalid={Boolean(errOut)}
-                    aria-describedby={
-                      errOut ? `w-${index}-avgOutputTokens-error` : undefined
-                    }
-                    onChange={(e) =>
-                      onUpdateWorkload(
-                        index,
-                        "avgOutputTokens",
-                        parseNumericInput(e.target.value)
-                      )
-                    }
-                    className="mt-1.5 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
-                  />
-                  {errOut ? (
-                    <p
-                      id={`w-${index}-avgOutputTokens-error`}
-                      className="mt-1 text-xs text-rose-300"
-                    >
-                      {errOut}
-                    </p>
-                  ) : null}
-                </div>
-
-                <div>
-                  <label
-                    htmlFor={`w-${index}-repeatedPrefixPct`}
-                    className="block text-sm font-medium text-slate-200"
-                  >
-                    Repeated Prefix Share{" "}
-                    <span className="font-normal text-slate-400">(%)</span>
-                    <DraftFieldBadge source={sources?.repeatedPrefixPct} origin={draftOrigin} />
-                  </label>
-                  <div className="mt-1.5 flex items-center gap-3">
-                    <input
-                      aria-label={`Workload ${index + 1} Repeated Prefix slider`}
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={
-                        Number.isNaN(workload.repeatedPrefixPct)
-                          ? 0
-                          : workload.repeatedPrefixPct
-                      }
+                      Task Type
+                      <RequiredMark />
+                      <DraftFieldBadge source={sources?.taskType} origin={draftOrigin} />
+                    </label>
+                    <select
+                      id={`w-${index}-taskType`}
+                      value={workload.taskType}
                       onChange={(e) =>
                         onUpdateWorkload(
                           index,
-                          "repeatedPrefixPct",
-                          Number(e.target.value)
+                          "taskType",
+                          e.target.value as TaskType
                         )
                       }
-                      className="w-full accent-emerald-400"
-                    />
-                    <input
-                      id={`w-${index}-repeatedPrefixPct`}
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={100}
-                      value={
-                        Number.isNaN(workload.repeatedPrefixPct)
-                          ? ""
-                          : workload.repeatedPrefixPct
-                      }
-                      aria-invalid={Boolean(errPrefixPct)}
-                      aria-describedby={
-                        errPrefixPct
-                          ? `w-${index}-repeatedPrefixPct-error`
-                          : undefined
-                      }
-                      onChange={(e) =>
-                        onUpdateWorkload(
-                          index,
-                          "repeatedPrefixPct",
-                          parseNumericInput(e.target.value)
-                        )
-                      }
-                      className="min-h-[44px] w-20 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-sm text-white"
-                    />
+                      className="mt-1.5 min-h-[40px] w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3 py-2 text-sm text-zinc-100"
+                    >
+                      {TASK_TYPE_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                  {errPrefixPct ? (
-                    <p
-                      id={`w-${index}-repeatedPrefixPct-error`}
-                      className="mt-1 text-xs text-rose-300"
-                    >
-                      {errPrefixPct}
-                    </p>
-                  ) : null}
-                </div>
 
-                <div>
-                  <label
-                    htmlFor={`w-${index}-batchEligiblePct`}
-                    className="block text-sm font-medium text-slate-200"
-                  >
-                    Batch-Eligible Share{" "}
-                    <span className="font-normal text-slate-400">(%)</span>
-                    <DraftFieldBadge source={sources?.batchEligiblePct} origin={draftOrigin} />
-                  </label>
-                  <div className="mt-1.5 flex items-center gap-3">
-                    <input
-                      aria-label={`Workload ${index + 1} Batch Eligible slider`}
-                      type="range"
-                      min={0}
-                      max={100}
-                      value={
-                        Number.isNaN(workload.batchEligiblePct)
-                          ? 0
-                          : workload.batchEligiblePct
-                      }
-                      onChange={(e) =>
-                        onUpdateWorkload(
-                          index,
-                          "batchEligiblePct",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="w-full accent-emerald-400"
-                    />
-                    <input
-                      id={`w-${index}-batchEligiblePct`}
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={100}
-                      value={
-                        Number.isNaN(workload.batchEligiblePct)
-                          ? ""
-                          : workload.batchEligiblePct
-                      }
-                      aria-invalid={Boolean(errBatchPct || batchBelowExisting)}
-                      aria-describedby={
-                        errBatchPct || batchBelowExisting
-                          ? `w-${index}-batchEligiblePct-error`
-                          : undefined
-                      }
-                      onChange={(e) =>
-                        onUpdateWorkload(
-                          index,
-                          "batchEligiblePct",
-                          parseNumericInput(e.target.value)
-                        )
-                      }
-                      className="min-h-[44px] w-20 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-2 text-sm text-white"
-                    />
-                  </div>
-                  {errBatchPct || batchBelowExisting ? (
-                    <div
-                      id={`w-${index}-batchEligiblePct-error`}
-                      className="mt-1.5 space-y-1.5 text-xs text-rose-300"
+                  <div className="min-w-0 lg:col-span-5">
+                    <label
+                      htmlFor={`w-${index}-offeringId`}
+                      className="block text-xs font-medium text-zinc-300"
                     >
-                      <p>
-                        {errBatchPct ??
-                          `Batch-eligible share (${workload.batchEligiblePct}%) cannot be lower than existing batch usage (${workload.existingBatchPct}%). Fix either field or raise batch-eligible share to match.`}
+                      Current Model Offering
+                      <RequiredMark />
+                      <DraftFieldBadge source={sources?.offeringId} origin={draftOrigin} />
+                    </label>
+                    <select
+                      id={`w-${index}-offeringId`}
+                      value={workload.offeringId}
+                      aria-invalid={Boolean(errOffering)}
+                      aria-describedby={
+                        errOffering ? `w-${index}-offeringId-error` : undefined
+                      }
+                      onChange={(e) =>
+                        onUpdateWorkload(index, "offeringId", e.target.value)
+                      }
+                      className={`mt-1.5 min-h-[40px] w-full rounded-lg border bg-[#09090b] px-3 py-2 text-sm text-zinc-100 ${
+                        errOffering ? "border-rose-500/80" : "border-white/[0.1]"
+                      }`}
+                    >
+                      {workload.offeringId === "" ? (
+                        <option value="" disabled>
+                          Select a verified model...
+                        </option>
+                      ) : null}
+                      {catalog.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {formatModelOptionLabel(m)}
+                        </option>
+                      ))}
+                    </select>
+                    {errOffering ? (
+                      <p
+                        id={`w-${index}-offeringId-error`}
+                        className="mt-1 text-xs text-rose-300"
+                      >
+                        {errOffering}
                       </p>
-                      {batchBelowExisting ? (
-                        <button
-                          type="button"
-                          onClick={() =>
+                    ) : null}
+                  </div>
+
+                  <div className="min-w-0 sm:col-span-2 lg:col-span-3">
+                    <label
+                      htmlFor={`w-${index}-quality`}
+                      className="block text-xs font-medium text-zinc-300"
+                    >
+                      Quality Requirement
+                      <RequiredMark />
+                      <DraftFieldBadge
+                        source={sources?.qualityRequirement}
+                        origin={draftOrigin}
+                      />
+                    </label>
+                    <select
+                      id={`w-${index}-quality`}
+                      value={workload.qualityRequirement}
+                      onChange={(e) =>
+                        onUpdateWorkload(
+                          index,
+                          "qualityRequirement",
+                          e.target.value as QualityRequirement
+                        )
+                      }
+                      className="mt-1.5 min-h-[40px] w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3 py-2 text-sm text-zinc-100"
+                    >
+                      {QUALITY_REQUIREMENT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Row 2: Monthly Volume & Tokens */}
+                <div className="grid grid-cols-1 gap-3.5 border-t border-white/[0.05] pt-3.5 sm:grid-cols-3">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`w-${index}-requests`}
+                      className="block text-xs font-medium text-zinc-300"
+                    >
+                      Requests / Month{" "}
+                      <span className="font-normal text-zinc-500">(calls/mo)</span>
+                      <RequiredMark />
+                      <DraftFieldBadge
+                        source={sources?.requestsPerMonth}
+                        origin={draftOrigin}
+                      />
+                    </label>
+                    <input
+                      id={`w-${index}-requests`}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={100_000_000}
+                      value={
+                        Number.isNaN(workload.requestsPerMonth)
+                          ? ""
+                          : workload.requestsPerMonth
+                      }
+                      aria-invalid={Boolean(errReq)}
+                      aria-describedby={
+                        errReq ? `w-${index}-requests-error` : undefined
+                      }
+                      onChange={(e) =>
+                        onUpdateWorkload(
+                          index,
+                          "requestsPerMonth",
+                          parseNumericInput(e.target.value)
+                        )
+                      }
+                      className={`mt-1.5 min-h-[40px] w-full rounded-lg border bg-[#09090b] px-3 py-2 text-sm tabular-nums text-zinc-100 ${
+                        errReq ? "border-rose-500/80" : "border-white/[0.1]"
+                      }`}
+                    />
+                    {errReq ? (
+                      <p
+                        id={`w-${index}-requests-error`}
+                        className="mt-1 text-xs text-rose-300"
+                      >
+                        {errReq}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`w-${index}-avgInputTokens`}
+                      className="block text-xs font-medium text-zinc-300"
+                    >
+                      Avg Input Tokens{" "}
+                      <span className="font-normal text-zinc-500">(tok/call)</span>
+                      <RequiredMark />
+                      <DraftFieldBadge
+                        source={sources?.avgInputTokens}
+                        origin={draftOrigin}
+                      />
+                    </label>
+                    <input
+                      id={`w-${index}-avgInputTokens`}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={2_000_000}
+                      value={
+                        Number.isNaN(workload.avgInputTokens)
+                          ? ""
+                          : workload.avgInputTokens
+                      }
+                      aria-invalid={Boolean(errIn)}
+                      aria-describedby={
+                        errIn ? `w-${index}-avgInputTokens-error` : undefined
+                      }
+                      onChange={(e) =>
+                        onUpdateWorkload(
+                          index,
+                          "avgInputTokens",
+                          parseNumericInput(e.target.value)
+                        )
+                      }
+                      className={`mt-1.5 min-h-[40px] w-full rounded-lg border bg-[#09090b] px-3 py-2 text-sm tabular-nums text-zinc-100 ${
+                        errIn ? "border-rose-500/80" : "border-white/[0.1]"
+                      }`}
+                    />
+                    {errIn ? (
+                      <p
+                        id={`w-${index}-avgInputTokens-error`}
+                        className="mt-1 text-xs text-rose-300"
+                      >
+                        {errIn}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`w-${index}-avgOutputTokens`}
+                      className="block text-xs font-medium text-zinc-300"
+                    >
+                      Avg Output Tokens{" "}
+                      <span className="font-normal text-zinc-500">(tok/call)</span>
+                      <RequiredMark />
+                      <DraftFieldBadge
+                        source={sources?.avgOutputTokens}
+                        origin={draftOrigin}
+                      />
+                    </label>
+                    <input
+                      id={`w-${index}-avgOutputTokens`}
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      max={200_000}
+                      value={
+                        Number.isNaN(workload.avgOutputTokens)
+                          ? ""
+                          : workload.avgOutputTokens
+                      }
+                      aria-invalid={Boolean(errOut)}
+                      aria-describedby={
+                        errOut ? `w-${index}-avgOutputTokens-error` : undefined
+                      }
+                      onChange={(e) =>
+                        onUpdateWorkload(
+                          index,
+                          "avgOutputTokens",
+                          parseNumericInput(e.target.value)
+                        )
+                      }
+                      className={`mt-1.5 min-h-[40px] w-full rounded-lg border bg-[#09090b] px-3 py-2 text-sm tabular-nums text-zinc-100 ${
+                        errOut ? "border-rose-500/80" : "border-white/[0.1]"
+                      }`}
+                    />
+                    {errOut ? (
+                      <p
+                        id={`w-${index}-avgOutputTokens-error`}
+                        className="mt-1 text-xs text-rose-300"
+                      >
+                        {errOut}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* Row 3: Cache & Batch Sliders */}
+                <div className="grid grid-cols-1 gap-4 border-t border-white/[0.05] pt-3.5 sm:grid-cols-2">
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`w-${index}-repeatedPrefixPct`}
+                      className="block text-xs font-medium text-zinc-300"
+                    >
+                      Repeated Prefix Share{" "}
+                      <span className="font-normal text-zinc-500">(% cacheable input)</span>
+                      <DraftFieldBadge
+                        source={sources?.repeatedPrefixPct}
+                        origin={draftOrigin}
+                      />
+                    </label>
+                    <div className="mt-1.5 flex items-center gap-3">
+                      <input
+                        aria-label={`Workload ${index + 1} Repeated Prefix slider`}
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={
+                          Number.isNaN(workload.repeatedPrefixPct)
+                            ? 0
+                            : workload.repeatedPrefixPct
+                        }
+                        onChange={(e) =>
+                          onUpdateWorkload(
+                            index,
+                            "repeatedPrefixPct",
+                            Number(e.target.value)
+                          )
+                        }
+                        className="min-w-0 flex-1 accent-blue-500"
+                      />
+                      <div className="flex shrink-0 items-center gap-1">
+                        <input
+                          id={`w-${index}-repeatedPrefixPct`}
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={100}
+                          value={
+                            Number.isNaN(workload.repeatedPrefixPct)
+                              ? ""
+                              : workload.repeatedPrefixPct
+                          }
+                          aria-invalid={Boolean(errPrefixPct)}
+                          aria-describedby={
+                            errPrefixPct
+                              ? `w-${index}-repeatedPrefixPct-error`
+                              : undefined
+                          }
+                          onChange={(e) =>
+                            onUpdateWorkload(
+                              index,
+                              "repeatedPrefixPct",
+                              parseNumericInput(e.target.value)
+                            )
+                          }
+                          className="min-h-[38px] w-16 rounded-lg border border-white/[0.1] bg-[#09090b] px-2 py-1.5 text-sm tabular-nums text-zinc-100"
+                        />
+                        <span className="text-xs text-zinc-500">%</span>
+                      </div>
+                    </div>
+                    {errPrefixPct ? (
+                      <p
+                        id={`w-${index}-repeatedPrefixPct-error`}
+                        className="mt-1 text-xs text-rose-300"
+                      >
+                        {errPrefixPct}
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="min-w-0">
+                    <label
+                      htmlFor={`w-${index}-batchEligiblePct`}
+                      className="block text-xs font-medium text-zinc-300"
+                    >
+                      Batch-Eligible Share{" "}
+                      <span className="font-normal text-zinc-500">(% async calls)</span>
+                      <DraftFieldBadge
+                        source={sources?.batchEligiblePct}
+                        origin={draftOrigin}
+                      />
+                    </label>
+                    <div className="mt-1.5 flex items-center gap-3">
+                      <input
+                        aria-label={`Workload ${index + 1} Batch Eligible slider`}
+                        type="range"
+                        min={0}
+                        max={100}
+                        value={
+                          Number.isNaN(workload.batchEligiblePct)
+                            ? 0
+                            : workload.batchEligiblePct
+                        }
+                        onChange={(e) =>
+                          onUpdateWorkload(
+                            index,
+                            "batchEligiblePct",
+                            Number(e.target.value)
+                          )
+                        }
+                        className="min-w-0 flex-1 accent-blue-500"
+                      />
+                      <div className="flex shrink-0 items-center gap-1">
+                        <input
+                          id={`w-${index}-batchEligiblePct`}
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={100}
+                          value={
+                            Number.isNaN(workload.batchEligiblePct)
+                              ? ""
+                              : workload.batchEligiblePct
+                          }
+                          aria-invalid={Boolean(errBatchPct || batchBelowExisting)}
+                          aria-describedby={
+                            errBatchPct || batchBelowExisting
+                              ? `w-${index}-batchEligiblePct-error`
+                              : undefined
+                          }
+                          onChange={(e) =>
                             onUpdateWorkload(
                               index,
                               "batchEligiblePct",
-                              workload.existingBatchPct
+                              parseNumericInput(e.target.value)
                             )
                           }
-                          className="min-h-[36px] rounded border border-amber-400/60 bg-amber-950/50 px-2.5 py-1 text-xs font-medium text-amber-100 hover:bg-amber-900/60"
-                        >
-                          Raise batch-eligible share to {workload.existingBatchPct}%
-                        </button>
-                      ) : null}
+                          className="min-h-[38px] w-16 rounded-lg border border-white/[0.1] bg-[#09090b] px-2 py-1.5 text-sm tabular-nums text-zinc-100"
+                        />
+                        <span className="text-xs text-zinc-500">%</span>
+                      </div>
                     </div>
-                  ) : null}
+                    {errBatchPct || batchBelowExisting ? (
+                      <div
+                        id={`w-${index}-batchEligiblePct-error`}
+                        className="mt-1.5 space-y-1.5 text-xs text-rose-300"
+                      >
+                        <p>
+                          {errBatchPct ??
+                            `Batch-eligible share (${workload.batchEligiblePct}%) cannot be lower than existing batch usage (${workload.existingBatchPct}%).`}
+                        </p>
+                        {batchBelowExisting ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onUpdateWorkload(
+                                index,
+                                "batchEligiblePct",
+                                workload.existingBatchPct
+                              )
+                            }
+                            className="min-h-[34px] rounded border border-amber-400/50 bg-amber-950/40 px-2.5 py-1 text-xs font-medium text-amber-100 hover:bg-amber-900/50"
+                          >
+                            Raise batch-eligible share to {workload.existingBatchPct}%
+                          </button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               </div>
 
-              <details className="mt-4 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-                <summary className="cursor-pointer text-sm font-medium text-slate-200">
-                  Required capabilities &amp; existing discounts (optional)
+              {/* Collapsed Capabilities & Existing Baseline Discounts */}
+              <details className="group mt-4 rounded-lg border border-white/[0.06] bg-[#0c0c0f] px-3.5 py-2.5">
+                <summary className="flex cursor-pointer items-center justify-between gap-2 text-xs font-medium text-zinc-300 hover:text-zinc-100">
+                  <span>Required capabilities &amp; existing discounts</span>
+                  <span className="text-[11px] text-zinc-500">
+                    {workload.requiresToolCalling ||
+                    workload.requiresStrictJson ||
+                    workload.existingCacheHitPct > 0 ||
+                    workload.existingBatchPct > 0
+                      ? "Active constraints"
+                      : "Optional"}
+                  </span>
                 </summary>
-                <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                  <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-200">
+                <div className="mt-3 grid grid-cols-1 gap-3.5 border-t border-white/[0.06] pt-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <label className="flex min-h-[38px] items-center gap-2 text-xs text-zinc-200">
                     <input
                       type="checkbox"
                       checked={workload.requiresToolCalling}
@@ -705,15 +798,18 @@ export function WorkloadEditor({
                           e.target.checked
                         )
                       }
-                      className="h-4 w-4 accent-emerald-400"
+                      className="h-4 w-4 accent-blue-500"
                     />
                     <span>
                       Requires tool calling
-                      <DraftFieldBadge source={sources?.requiresToolCalling} origin={draftOrigin} />
+                      <DraftFieldBadge
+                        source={sources?.requiresToolCalling}
+                        origin={draftOrigin}
+                      />
                     </span>
                   </label>
 
-                  <label className="flex min-h-[44px] items-center gap-2 text-sm text-slate-200">
+                  <label className="flex min-h-[38px] items-center gap-2 text-xs text-zinc-200">
                     <input
                       type="checkbox"
                       checked={workload.requiresStrictJson}
@@ -724,21 +820,23 @@ export function WorkloadEditor({
                           e.target.checked
                         )
                       }
-                      className="h-4 w-4 accent-emerald-400"
+                      className="h-4 w-4 accent-blue-500"
                     />
                     <span>
                       Requires strict JSON output
-                      <DraftFieldBadge source={sources?.requiresStrictJson} origin={draftOrigin} />
+                      <DraftFieldBadge
+                        source={sources?.requiresStrictJson}
+                        origin={draftOrigin}
+                      />
                     </span>
                   </label>
 
                   <div>
                     <label
                       htmlFor={`w-${index}-existingCacheHitPct`}
-                      className="block text-sm font-medium text-slate-200"
+                      className="block text-xs font-medium text-zinc-300"
                     >
-                      Existing Cache Hit %{" "}
-                      <span className="font-normal text-slate-400">(%)</span>
+                      Existing Cache Hit %
                     </label>
                     <input
                       id={`w-${index}-existingCacheHitPct`}
@@ -764,7 +862,7 @@ export function WorkloadEditor({
                           parseNumericInput(e.target.value)
                         )
                       }
-                      className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                      className="mt-1 min-h-[38px] w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3 py-1.5 text-sm tabular-nums text-zinc-100"
                     />
                     {errExistCache ? (
                       <p
@@ -779,10 +877,9 @@ export function WorkloadEditor({
                   <div>
                     <label
                       htmlFor={`w-${index}-existingBatchPct`}
-                      className="block text-sm font-medium text-slate-200"
+                      className="block text-xs font-medium text-zinc-300"
                     >
-                      Existing Batch Usage %{" "}
-                      <span className="font-normal text-slate-400">(%)</span>
+                      Existing Batch Usage %
                     </label>
                     <input
                       id={`w-${index}-existingBatchPct`}
@@ -808,7 +905,7 @@ export function WorkloadEditor({
                           parseNumericInput(e.target.value)
                         )
                       }
-                      className="mt-1 min-h-[44px] w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
+                      className="mt-1 min-h-[38px] w-full rounded-lg border border-white/[0.1] bg-[#09090b] px-3 py-1.5 text-sm tabular-nums text-zinc-100"
                     />
                     {errExistBatch ? (
                       <p
@@ -826,16 +923,15 @@ export function WorkloadEditor({
         })}
       </div>
 
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-xs text-slate-300">
-          Privacy notice: report payloads store generic labels (
-          <code>Workload 1 — Task Type</code>), model IDs, volumes, and savings
-          only—never free-text labels, company names, or emails.
+      {/* Submit Bar */}
+      <div className="flex flex-col gap-3 rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <p className="text-xs text-zinc-400">
+          Computes deterministic savings locally from verified provider pricing.
         </p>
         <button
           type="submit"
           disabled={isSubmitting}
-          className="min-h-[44px] shrink-0 rounded-lg bg-emerald-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+          className="min-h-[42px] shrink-0 rounded-lg bg-emerald-500 px-5 py-2 text-sm font-semibold text-zinc-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isSubmitting ? "Calculating..." : "Calculate Savings"}
         </button>

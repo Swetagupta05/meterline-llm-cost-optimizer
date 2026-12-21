@@ -86,6 +86,7 @@ export function MeterlineWorkspace({
   const [errors, setErrors] = useState<FieldErrorMap>({});
   const [maxLimitNotice, setMaxLimitNotice] = useState<string | null>(null);
   const [hasRestoredDraft, setHasRestoredDraft] = useState<boolean>(false);
+  const [hasStartedStepTwo, setHasStartedStepTwo] = useState<boolean>(false);
   const [isSavingSnapshot, setIsSavingSnapshot] = useState<boolean>(false);
   const [publicAckChecked, setPublicAckChecked] = useState<boolean>(false);
   const [snapshotError, setSnapshotError] = useState<string | null>(null);
@@ -125,6 +126,7 @@ export function MeterlineWorkspace({
           setWorkloads(parsed.data.workloads);
           setAssumptions(parsed.data.assumptions);
           setHasRestoredDraft(true);
+          setHasStartedStepTwo(true);
         }
       }
     } catch {
@@ -147,6 +149,7 @@ export function MeterlineWorkspace({
   }, [workloads, assumptions]);
 
   const handleAnalyzeClick = () => {
+    setHasStartedStepTwo(true);
     workspaceRef.current?.scrollIntoView?.({ behavior: "smooth" });
     const firstSelect = document.getElementById("w-0-taskType");
     firstSelect?.focus();
@@ -154,6 +157,7 @@ export function MeterlineWorkspace({
 
   const handleLoadSample = () => {
     const sample = buildSampleStack(catalog);
+    setHasStartedStepTwo(true);
     setWorkloads(sample);
     setDraftSourcesList([]);
     setDraftOrigin("ai");
@@ -169,6 +173,7 @@ export function MeterlineWorkspace({
 
   const handleIntakeExtracted = (extracted: ExtractedWorkload[]) => {
     const { drafts, sources } = toEditableDraftsFromIntake(extracted);
+    setHasStartedStepTwo(true);
     setWorkloads(drafts);
     setDraftSourcesList(sources);
     setDraftOrigin("ai");
@@ -207,6 +212,7 @@ export function MeterlineWorkspace({
   const handleCsvImport = (csvText: string) => {
     try {
       const parsed = parseUsageCsvToWorkloads(csvText, catalog);
+      setHasStartedStepTwo(true);
       setWorkloads(parsed.workloads);
       setDraftSourcesList(parsed.fieldSources);
       setDraftOrigin("csv");
@@ -234,12 +240,14 @@ export function MeterlineWorkspace({
   };
 
   const handleSkipManual = () => {
+    setHasStartedStepTwo(true);
     const firstField = document.getElementById("w-0-taskType");
     firstField?.scrollIntoView?.({ behavior: "smooth" });
     firstField?.focus();
   };
 
   const handleAddWorkload = () => {
+    setHasStartedStepTwo(true);
     if (workloads.length >= MAX_WORKLOADS) {
       setMaxLimitNotice(
         `Maximum of ${MAX_WORKLOADS} workloads reached. Remove one before adding another.`
@@ -265,6 +273,7 @@ export function MeterlineWorkspace({
     field: K,
     value: ManualWorkloadFormValues[K]
   ) => {
+    setHasStartedStepTwo(true);
     setSavedSnapshot(null);
     setWorkloads((prev) =>
       prev.map((item, idx) => (idx === index ? { ...item, [field]: value } : item))
@@ -308,6 +317,7 @@ export function MeterlineWorkspace({
     setErrors({});
     setMaxLimitNotice(null);
     setHasRestoredDraft(false);
+    setHasStartedStepTwo(false);
   };
 
   const recomputeLive = (
@@ -500,8 +510,16 @@ export function MeterlineWorkspace({
     }
   };
 
+  const activeStep = report
+    ? 4
+    : confirmedWorkloads
+      ? 3
+      : hasStartedStepTwo
+        ? 2
+        : 1;
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100">
+    <div className="min-h-screen bg-[#09090b] text-zinc-100">
       <LandingHero
         onAnalyzeClick={handleAnalyzeClick}
         onLoadSampleClick={handleLoadSample}
@@ -510,8 +528,59 @@ export function MeterlineWorkspace({
       <main
         id="workspace"
         ref={workspaceRef}
-        className="mx-auto max-w-5xl space-y-10 px-4 py-10 sm:px-6"
+        className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10"
       >
+        {/* Application Shell Container */}
+        <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0c0c0f] shadow-2xl shadow-black/50">
+          {/* App Shell Header & Section Navigation */}
+          <div
+            id="workflow"
+            className="flex flex-col gap-3 border-b border-white/[0.07] bg-[#111114] px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-6"
+          >
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm font-semibold tracking-tight text-zinc-100">
+                Spend Optimizer
+              </span>
+              <span className="rounded bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium tabular-nums text-zinc-400">
+                {workloads.length} / {MAX_WORKLOADS} workloads
+              </span>
+              <span className="hidden text-xs text-zinc-500 md:inline">
+                {activeStep === 4
+                  ? "Report ready"
+                  : hasStartedStepTwo
+                    ? "Editing stack"
+                    : "Ready for input"}
+              </span>
+            </div>
+
+            <nav
+              aria-label="Workspace sections"
+              className="flex flex-wrap items-center gap-1.5 text-xs"
+            >
+              <a
+                href="#workloads-section"
+                className="rounded-md px-2.5 py-1.5 font-medium text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+              >
+                Workloads
+              </a>
+              <a
+                href="#assumptions-section"
+                className="rounded-md px-2.5 py-1.5 font-medium text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-white"
+              >
+                Assumptions
+              </a>
+              {report ? (
+                <a
+                  href="#results-heading"
+                  className="rounded-md bg-emerald-500/15 px-2.5 py-1.5 font-medium text-emerald-300 transition-colors hover:bg-emerald-500/25"
+                >
+                  Report
+                </a>
+              ) : null}
+            </nav>
+          </div>
+
+          <div className="space-y-6 p-4 sm:p-6">
         <IntakeExtractor
           onExtracted={handleIntakeExtracted}
           onSkipManual={handleSkipManual}
@@ -573,28 +642,26 @@ export function MeterlineWorkspace({
             <section
               ref={shareSectionRef}
               aria-labelledby="share-snapshot-heading"
-              className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 sm:p-6"
+              className="rounded-xl border border-white/[0.08] bg-[#111114] p-4 sm:p-5"
             >
               <div className="space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-4">
-                  <div>
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
                     <h3
                       id="share-snapshot-heading"
-                      className="text-lg font-semibold text-white"
+                      className="text-base font-semibold text-zinc-100"
                     >
-                      Save Immutable Public Snapshot &amp; Share Link
+                      Save Shareable Snapshot
                     </h3>
-                    <p className="mt-1 text-xs text-slate-300">
-                      Generates an immutable UUID v4 link at{" "}
-                      <code>/report/[id]</code> with sanitized generic labels and
-                      stored assumptions.
+                    <p className="mt-0.5 text-xs text-zinc-400">
+                      Generates a permanent link with generic workload labels and frozen assumptions.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={handleSaveSnapshot}
                     disabled={isSavingSnapshot}
-                    className="min-h-[44px] rounded-lg border border-emerald-500/60 bg-emerald-950/60 px-4 py-2 text-sm font-semibold text-emerald-200 hover:bg-emerald-900/60 disabled:opacity-60"
+                    className="min-h-[40px] shrink-0 self-start rounded-lg bg-blue-500 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-400 disabled:opacity-60 sm:self-center"
                   >
                     {isSavingSnapshot
                       ? "Saving Snapshot..."
@@ -602,7 +669,7 @@ export function MeterlineWorkspace({
                   </button>
                 </div>
 
-                <label className="flex min-h-[44px] items-start gap-2.5 rounded-lg border border-amber-500/40 bg-amber-950/20 p-3 text-xs text-amber-100">
+                <label className="flex min-h-[40px] items-start gap-2.5 rounded-lg border border-white/[0.08] bg-[#0c0c0f] p-3 text-xs text-zinc-300">
                   <input
                     id="save-public-ack"
                     type="checkbox"
@@ -611,13 +678,12 @@ export function MeterlineWorkspace({
                       setPublicAckChecked(e.target.checked);
                       if (e.target.checked) setSnapshotError(null);
                     }}
-                    className="mt-0.5 h-4 w-4 accent-emerald-400"
+                    className="mt-0.5 h-4 w-4 accent-blue-500"
                   />
                   <span>
-                    Public notice: anyone with the <code>/report/[id]</code>{" "}
-                    link can view model choices, monthly volumes, token
-                    averages, assumptions, and savings (never emails, company
-                    names, or free-text labels).
+                    Confirm: anyone with the <code>/report/[id]</code> link can
+                    view model choices, volumes, token averages, assumptions, and
+                    savings (never emails, company names, or free-text labels).
                   </span>
                 </label>
               </div>
@@ -625,17 +691,17 @@ export function MeterlineWorkspace({
               {snapshotError ? (
                 <div
                   role="alert"
-                  className="mt-3 rounded-lg border border-rose-500/60 bg-rose-950/40 p-3 text-xs text-rose-200"
+                  className="mt-3 rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200"
                 >
                   {snapshotError}
                 </div>
               ) : null}
 
               {savedSnapshot ? (
-                <div className="mt-4 space-y-6">
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/40 bg-emerald-950/30 p-3">
-                    <div className="text-xs text-emerald-100">
-                      Saved public link:{" "}
+                <div className="mt-4 space-y-5">
+                  <div className="flex flex-col gap-3 rounded-lg border border-emerald-500/30 bg-emerald-950/20 p-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0 break-all text-xs text-emerald-200">
+                      Saved link:{" "}
                       <Link
                         href={savedSnapshot.reportUrl}
                         className="font-mono underline hover:text-white"
@@ -646,7 +712,7 @@ export function MeterlineWorkspace({
                     <button
                       type="button"
                       onClick={handleCopySavedLink}
-                      className="min-h-[44px] rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-white hover:border-slate-500"
+                      className="min-h-[38px] shrink-0 self-start rounded-lg border border-white/[0.12] bg-[#09090b] px-3 py-1.5 text-xs font-medium text-zinc-100 hover:bg-zinc-900 sm:self-center"
                     >
                       {copiedLink ? "Copied" : "Copy Public Link"}
                     </button>
@@ -666,11 +732,14 @@ export function MeterlineWorkspace({
             </section>
           </>
         ) : null}
+          </div>
+        </div>
       </main>
 
-      <footer className="border-t border-slate-800 py-8 text-center text-xs text-slate-400">
-        Meterline — Deterministic LLM Cost Optimizer • Pricing checked against
-        official provider pages.
+      <footer className="border-t border-white/[0.06] py-6 text-center text-xs text-zinc-500">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          Meterline — Deterministic LLM Cost Optimizer
+        </div>
       </footer>
     </div>
   );
