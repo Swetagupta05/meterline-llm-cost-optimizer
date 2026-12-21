@@ -6,9 +6,9 @@ Meterline is an evidence-driven LLM API cost optimizer built for engineering lea
 
 ## Live Demo & Visual Assets
 
-- **Live Deployed URL:** `TODO(user): Add live Vercel URL after completing docs/LIVE_CHECKLIST.md`
-- **Screenshots (3+):** `TODO(user): Add at least 3 screenshots (landing/intake, workload results + levers, /report/[id] public report) after live deployment`
-- **Demo Video Link:** `TODO(user): Add demo video link after recording end-to-end walkthrough`
+- **Live Deployed URL:** https://meterline-llm-cost-optimizer-sable.vercel.app/
+- **Screenshots (3+):** Not yet captured. Add verified screenshots after completing the live browser checks.
+- **Demo Video Link:** Not yet recorded.
 
 ---
 
