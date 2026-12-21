@@ -15,7 +15,7 @@
 **Tomorrow:** Fix Phase 1A schema/pricing edge cases, align SQL migration `0002`, and complete the Stage 01 OpenRouter importer, staging diff, offline fixture, CLI commands, and automated tests.
 
 ## Day 3 — 2026-12-17
-**Hours worked:** TODO(user): combined real hours for Dec 17
+**Hours worked:** Not recorded — requires user confirmation
 **Shipped today:**
 - **Stage 01 completion:** Fixed all Phase 1A review findings (`pricing.ts` bounded exponents, underflow-to-zero protection, `web_search`/`image`/extra-charge handling, exact decimal preservation; `normalize.ts` empty `canonical_slug` fallback, independent `endpointTag`/`serviceTier`/`quantization`, `endpointName` vs URL separation, `rawMetadata` and `isOpenWeight` preservation; `schemas.ts` `PromptGuidelineSchema` and `0`-limit tolerance). Added additive migration `supabase/migrations/0002_catalog_schema_alignment.sql`, staging/diff/idempotency module (`src/lib/catalog/staging.ts`), live + offline OpenRouter importer (`src/lib/catalog/openrouter.ts`), source-derived offline fixture (`data/fixtures/openrouter-sample.json`), CLI scripts (`scripts/import-openrouter.ts`, `scripts/inspect-catalog.ts` with outage snapshot preservation), and 22 passing Stage 01 unit tests (`tests/catalog/`).
 - **Day 4–6 preparation:** Tightened P0 spec (`docs/P0_SPEC_V2.md`), resolved deterministic engine rules (`docs/ENGINE_SPEC.md`, `src/lib/engine/assumptions.ts`), fetched official provider pricing pages into `data/pricing/verified-catalog.json` (19 models) and `docs/PRICING_GAPS.md`, wrote independent BigInt rational reference calculator (`scripts/reference-calc.ts`) with 15 fixtures (`tests/engine/fixtures.json`) and test scaffolds (`TESTS.md`), added security spec (`docs/SECURITY.md`), outreach/interview templates (`CUSTOMER_CONVERSATIONS.md`, `docs/OUTREACH.md`), root submission doc scaffolds (`RETRO.md`, `PROMPTS.md`, `GTM.md`, `UNIT_ECONOMICS.md`, `LANDING_COPY.md`, `METRICS.md`), Vercel/Supabase infra prep (`vercel.json`, `docs/DEPLOY.md`, `supabase/migrations/0003_reports_leads_security.sql`, `.env.example`), `check:todos` script, and 3-day execution plan (`docs/PLAN.md`).
@@ -25,7 +25,7 @@
 **Tomorrow:** Dec 18 (Day 4) — Apply Supabase migrations `0001`–`0003` and smoke-test rate limits/budget RPCs, resolve priority pricing/benchmark gaps, implement pure TypeScript deterministic cost engine + tests, build manual multi-workload form + results UI, and deploy initial build to Vercel.
 
 ## Day 4 — 2026-12-18
-**Hours worked:** TODO(user): fill in real hours
+**Hours worked:** Not recorded — requires user confirmation
 **Process note:** Code, tests, and documentation on Day 4 were implemented with Antigravity across sessions, with logical commits pushed to `origin/main` after local verification (`lint`, `typecheck`, `vitest run`, `next build`).
 **Shipped today:**
 - **Engine spec & differential fuzzing (`2effd6f`):** Codified `docs/ENGINE_SPEC.md` Section `h) Interaction with Existing Cache and Batch`, updated `scripts/reference-calc.ts` from the spec, appended `16_cache_expansion_with_existing_batch` (`tests/engine/fixtures.json`) without modifying fixtures `01–15`, and verified 0 mismatches across 100 single-workload differential trials (seeds `20261218` and `987654321`), 25 multi-workload trials, and 3 existing-cache/batch boundary scenarios.
@@ -33,20 +33,20 @@
 - **Phase B AI Intake (`3c4265b`, `28a8ec6`, `e795c49`, `faff6fe`, `ec015ec`):** Implemented XML-delimited prompt-injection isolation (`INTAKE_SYSTEM_PROMPT`), `.strict()` Zod extraction schemas, verified-catalog ID reconciliation (`reconcileIntakeCatalogIds`), atomic `$5.00/day` budget reservation (`reserveDailyLlmBudget`), `POST /api/intake` (fail-closed `5/60s` rate limit, `8 KB` cap, `OPENROUTER_INTAKE_MODEL`, `temperature: 0`, `1,200` max tokens, `12s` timeout, zero raw-description logging, uniform manual fallback), `IntakeExtractor` UI (`0 / 2,000` counter, example loader, `"Skip and enter manually"`, `"AI-drafted, please check"` field badges without auto-calculating until confirmed), 10 API security/budget/fallback tests + 3 UI intake tests (`66/66` total tests green), and aligned `PROMPTS.md` / `docs/P0_SPEC_V2.md`.
 - **Phase C Docs (`a2e2811` & follow-up):** Updated `docs/SECURITY.md`, `ARCHITECTURE.md`, `TESTS.md` (proving `check-todos` decrement from `55` to `54` real markers), `BUILD_LOG.md`, and `docs/LIVE_CHECKLIST.md`.
 **Stuck on / Pending live verification:** Live Supabase migrations (`0001`–`0003`) & RPC concurrency smoke checks, live Resend domain + delivery check, live OpenRouter hard credit limit + `/api/intake` call, Vercel production env vars + `/api/health`, hand verification of 4 flagged fixtures (`TESTS.md`), 3 customer interviews (`CUSTOMER_CONVERSATIONS.md`), screenshots, demo video, and `RETRO.md` (`TODO(user)`).
-**Tomorrow:** Dec 19–20 (Day 5–6) — Complete `docs/LIVE_CHECKLIST.md` with real Supabase/Resend/OpenRouter/Vercel credentials, complete 3 real user interviews, resolve `TODO(user)` markers, capture screenshots/video, and submit.
+**Subsequent work:** The Dec 19–21 commits are recorded in the later entries and in `DEVLOG.md`. Customer interviews, personal retrospective answers, screenshots/video, and live integration checks remain separate human verification items.
 
 ## Day 5 — 2026-12-19
-**Hours worked:** TODO(user): fill in real hours
+**Hours worked:** Not recorded — requires user confirmation
 **Shipped today:**
 - **Server-only Supabase admin client & security hardening (`7a282b2`, `e08f171`, `5b90558`, `d23abdb`):** Added lazy-validated server-only `src/lib/supabase/admin.ts` with `server-only` import boundary, updated CI Node 22 actions (`@v7`), tightened `.env.example`, and documented all 12 Vercel environment variables in `docs/DEPLOY.md` & `docs/LIVE_CHECKLIST.md`.
 - **Correctness hardening & fail-closed intake/report/form guards (`8377e87`, `ed3047d`, `11d7a04`, `ca547fc`, `d2fda95`):** Fixed pre-call intake budget reservation leak paths, added test verification that `POST /api/reports` ignores tampered client totals, blocked `batchEligiblePct < existingBatchPct` without silent overrides in the UI, surfaced the cache-write prefix limitation in results & public reports, and tightened `projectPublicReport` allowlist key scanning.
 - **Database store integration & idempotent budget architecture:** Refactored `rate-limit.ts`, `reports-store.ts`, `leads-store.ts`, `budget-ledger.ts`, and `health.ts` onto `createSupabaseAdminClient()`, added additive `0004_rpc_service_role_grants.sql` and `0005_budget_idempotency.sql`, and added `scripts/concurrency-test.sql` + `tests/supabase/stores.test.ts`.
 **Learned:** Relying on optimistic compare-and-swap alone leaves duplicate requests and lost-acknowledgement retries vulnerable to double-accounting; key-idempotent UUID reservations locked in a consistent parent-first (`budget_ledger` before `budget_reservations`) order are required in SQL.
 **Stuck on:** Third-pass audit found terminal reservation reuse and separated reserved/spent accounting gaps in `0005` plus missing intake model price verification before calling OpenRouter.
-**Tomorrow:** Dec 20 (Day 6) — Finalize `0005` + `budget-ledger.ts` + intake cost protection fixes, close remaining UI/OG/doc gaps, run clean full validation, and prepare final handoff.
+**Subsequent work:** The Dec 20–21 implementation and UI redesign are recorded in the later entries and in `DEVLOG.md`.
 
 ## Day 6 — 2026-12-20
-**Hours worked:** TODO(user): fill in real hours
+**Hours worked:** Not recorded — requires user confirmation
 **Shipped today:**
 - **Financial & SQL idempotency fixes:** Updated `0005_budget_idempotency.sql` (`NULL` guards, `$50.00` SQL settlement ceiling, amount-mismatch rejection, `reserved := (status = 'reserved')`, separated `reserved_micro_usd` + `spent_micro_usd` cap check), made `reservationId` mandatory on settlement + added reserve retry idempotency in `budget-ledger.ts`, added fail-closed verified intake model pricing policy (`resolveVerifiedIntakeModelPolicy` in `openrouter-intake.ts` & `/api/intake`), and expanded `scripts/concurrency-test.sql` & `tests/supabase/stores.test.ts`.
 - **MVP UI & sharing completion:** Fixed `localStorage` mount-hydration guard (`didInitPersistRef` in `MeterlineWorkspace.tsx`), added `>= $1,000/mo` consultation CTA and `< $50/mo` honest no-savings + price-alert signup UI in `ResultsDashboard.tsx` + `LeadCaptureForm.tsx`, surfaced the explicitly labelled mocked testimonial in `LandingHero.tsx`, and implemented dynamic `src/app/report/[id]/opengraph-image.tsx` + `generateMetadata` OpenGraph/Twitter savings tags in `src/app/report/[id]/page.tsx`.
@@ -55,3 +55,9 @@
 - **Final MVP polish & bonus features:** Added Top-3 model trade-off comparisons (`src/lib/workloads/alternatives.ts`) with snapshot stub accuracy protection, list-price vs existing-optimization baseline disclosures, Stage 08 deterministic prompt-migration & exportable CSV/Markdown evaluation checklists (`src/lib/migration/guidance.ts`), workload card duplication, public `/report/[id]` lead capture, verified catalog examples in `IntakeExtractor.tsx`, client-side OpenAI/Anthropic CSV usage import (`src/lib/workloads/csv-import.ts`), and `LAUNCH_POST.md` (`17` test files, `103` passing tests).
 **Stuck on / Pending human actions:** Applying migrations `0001`–`0005` in Supabase, running `scripts/concurrency-test.sql` & live HTTP smoke checks, running live Resend/OpenRouter checks, recording mobile Lighthouse scores, completing 3 real customer interviews (`CUSTOMER_CONVERSATIONS.md`), completing `RETRO.md`, capturing screenshots/demo video, and approving commit/push.
 **Tomorrow:** Human review, live Supabase/Vercel verification, real interview & retro completion, commit/push, and submission.
+
+
+## Day 7 — 2026-12-21
+**Hours worked:** Not recorded — requires user confirmation.
+**Shipped today:** The latest application commit on this date redesigned the Meterline FinOps interface. A follow-up commit adjusted the Part A4 rate-limit smoke test to run sequentially and synchronized the operational checklist. The evidence-based engineering chronology is also captured in `DEVLOG.md`.
+**Verification:** GitHub Actions CI was green on the application commit when checked for the Credex form. A separate CI result should be checked for the documentation commits now on `main`. Production database connectivity and external integrations remain subject to the live checklist.
