@@ -22,7 +22,7 @@ Set all 12 variables in Vercel Project Settings -> Environment Variables.
 | `EMAIL_FROM` | Verified Resend sender email address for transactional report links |
 | `RESEND_DAILY_SEND_CAP` | Daily UTC transactional email cap (default `80`, well under Resend free daily limits) |
 | `OPENROUTER_API_KEY` | Dedicated server-only OpenRouter key for `POST /api/intake` (app remains usable manually if unset) |
-| `OPENROUTER_INTAKE_MODEL` | Pinned verified OpenRouter intake model slug (`openai/gpt-6-luna`, `anthropic/claude-haiku-5-5`, `deepseek/deepseek-flash`, or `google/gemini-3.5-flash-lite`) |
+| `OPENROUTER_INTAKE_MODEL` | Pinned verified OpenRouter intake model slug (`openai/gpt-6-luna`, `anthropic/claude-haiku-5.5`, `deepseek/deepseek-v4.1-flash-1017`, or `google/gemini-3.5-flash-lite`) |
 | `LLM_DAILY_BUDGET_USD` | Hard UTC daily global LLM spend safety ceiling in USD (`5.00` max enforced) |
 
 ### Client-Safe Public Variables
@@ -72,7 +72,7 @@ Set all 12 variables in Vercel Project Settings -> Environment Variables.
 ## 3. OpenRouter & Resend Setup Steps
 1. **Dedicated OpenRouter key with hard credit cap:**
    - Create a dedicated OpenRouter key for Meterline and configure a hard daily/monthly credit limit matching `$5.00/day` in OpenRouter Key Settings.
-   - Set `OPENROUTER_INTAKE_MODEL` strictly to one of the allowlisted verified models (`openai/gpt-6-luna`, `anthropic/claude-haiku-5-5`, `deepseek/deepseek-flash`, or `google/gemini-3.5-flash-lite`); other models fail closed (`503 AI_INTAKE_MISCONFIGURED`).
+   - Set `OPENROUTER_INTAKE_MODEL` strictly to one of the allowlisted verified models (`openai/gpt-6-luna`, `anthropic/claude-haiku-5.5`, `deepseek/deepseek-v4.1-flash-1017`, or `google/gemini-3.5-flash-lite`); other models fail closed (`503 AI_INTAKE_MISCONFIGURED`).
 2. **Verified Resend domain:**
    - Configure SPF/DKIM DNS records for your verified sending domain and set `EMAIL_FROM` + `RESEND_API_KEY` + `RESEND_DAILY_SEND_CAP=80` in Vercel.
 
