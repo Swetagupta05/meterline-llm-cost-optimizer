@@ -2,8 +2,8 @@
 
 All prices in Meterline's deterministic cost engine must trace to an official provider pricing page with a verification date (`checkedAt`). OpenRouter discovery rates (`candidate_router`) are kept separate from direct-provider rates (`verified_official`) and are never promoted automatically.
 
-Verified machine-readable dataset: [data/pricing/verified-catalog.json](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/data/pricing/verified-catalog.json)  
-Remaining unverified fields for manual check: [docs/PRICING_GAPS.md](file:///c:/Users/Admin/Documents/meterline-llm-cost-optimizer/docs/PRICING_GAPS.md)
+Verified machine-readable dataset: [data/pricing/verified-catalog.json](data/pricing/verified-catalog.json)  
+Remaining unverified fields for manual check: [docs/PRICING_GAPS.md](docs/PRICING_GAPS.md)
 
 ---
 
