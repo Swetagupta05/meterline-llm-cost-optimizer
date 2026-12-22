@@ -83,7 +83,7 @@ Full configuration guidance lives in [`.env.example`](.env.example) and [`docs/D
 
 1. Follow the ordered 8-step migration runbook in [`docs/DEPLOY.md`](docs/DEPLOY.md) to apply `supabase/migrations/0001_stage01_catalog.sql` through `0005_budget_idempotency.sql` in exact numeric order.
 2. Verify RLS & `service_role` RPC permissions with [`scripts/concurrency-test.sql`](scripts/concurrency-test.sql).
-3. Configure a hard `$5.00` credit cap on `OPENROUTER_API_KEY` and set `OPENROUTER_INTAKE_MODEL` to one verified allowlisted intake model (`openai/gpt-6-luna`, `anthropic/claude-haiku-5-5`, `deepseek/deepseek-flash`, or `google/gemini-3.5-flash-lite`).
+3. Configure a hard `$5.00` credit cap on `OPENROUTER_API_KEY` and set `OPENROUTER_INTAKE_MODEL` to one verified allowlisted intake model (`openai/gpt-6-luna`, `anthropic/claude-haiku-5.5`, `deepseek/deepseek-v4.1-flash-1017`, or `google/gemini-3.5-flash-lite`).
 4. Verify your Resend SPF/DKIM domain matching `EMAIL_FROM`.
 5. Set all 12 environment variables in Vercel Project Settings (`vercel.json` is configured), deploy `main`, and complete [`docs/LIVE_CHECKLIST.md`](docs/LIVE_CHECKLIST.md) (including live HTTP smoke checks and mobile Lighthouse audits).
 
