@@ -12,11 +12,11 @@ The lesson was that database validation must independently enforce critical inva
 
 ## 2. A decision you reversed during the week, and what changed your mind
 
-I reversed the decision to keep expanding the P0 scope and chose to narrow it around the product's essential journey. Earlier plans included optional work such as voice transcription, custom price overrides and dynamic Open Graph image work. I cut these back so the core experience could be completed and verified: users can enter workloads manually, through CSV or plain-English intake; review extracted values; calculate deterministic savings; understand model exclusions; and optionally save and share a report.
+I reversed the decision to keep expanding the P0 scope and narrowed it around the product's essential journey. Earlier plans included optional work such as voice transcription, custom price overrides and dynamic Open Graph image work. I cut these back so the core experience could be completed and verified: users can enter workloads manually, through CSV or plain-English intake; review extracted values; calculate deterministic savings; understand model exclusions; and optionally save and share a report.
 
-The change came from recognising the risk of spreading effort across too many features before the central promise was dependable. Every additional feature introduces more states to test and more ways for the core experience to fail. For a cost-optimization product, a polished demo is not valuable if pricing provenance, calculation correctness or report persistence cannot be trusted. Protecting the deterministic engine and a usable manual fallback was more important than expanding the number of input modes.
+The trade-off was between adding more features and making the core promise dependable. Each optional feature would add more states to implement and verify, while pricing provenance, calculation correctness, model compatibility and report integrity were central to the product's value. I prioritised the deterministic engine and a usable manual fallback over expanding the number of input modes.
 
-The principle I took from this is that features should earn their place in the critical path by solving a user problem and having a verification plan. A smaller reliable product is more credible than a broader product whose central promise is not proven.
+I do not have a recorded customer test, metric or external event that triggered this reversal, so I am presenting it as a product-scope prioritisation decision rather than claiming a specific discovery. The lesson was to make features earn a place in the critical path through clear user value and a verification plan.
 
 ## 3. How your intake prompt evolved
 
