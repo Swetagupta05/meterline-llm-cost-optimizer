@@ -50,4 +50,4 @@ These are my approved self-ratings.
 
 ## Remaining evidence note
 
-The P0 scope reversal, conversational-intake challenge and self-ratings are now based on my confirmations. The deployment-verification example in Question 4 is specific to Meterline: the live health endpoint exposed missing Supabase configuration. The MongoDB/Mongoose buffering example remains excluded because it does not match this project's stack. No exact verbatim intake prompt/output pair has been preserved, so the intake reflection describes the observed problem and resulting design approach without fabricating a test transcript.
+The P0 scope reversal, conversational-intake challenge and self-ratings are based on my confirmations. Question 4 uses a Meterline-specific deployment-verification example: the live health endpoint exposed missing Supabase configuration. It demonstrates independent operational verification rather than claiming that Antigravity introduced a code defect. No exact verbatim early intake prompt/output pair has been preserved, so the intake reflection describes the observed problem and resulting design approach without inventing a test transcript.
