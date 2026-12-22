@@ -34,11 +34,11 @@ export const PERMITTED_INTAKE_MODEL_CATALOG_IDS: Readonly<
 > = {
   "openai/gpt-6-luna": "openai::gpt-6-luna",
   "openai::gpt-6-luna": "openai::gpt-6-luna",
-  "anthropic/claude-haiku-5-5": "anthropic::claude-haiku-5-5",
+  "anthropic/claude-haiku-5.5": "anthropic::claude-haiku-5-5",
   "anthropic::claude-haiku-5-5": "anthropic::claude-haiku-5-5",
   "google/gemini-3.5-flash-lite": "google::gemini-3.5-flash-lite",
   "google::gemini-3.5-flash-lite": "google::gemini-3.5-flash-lite",
-  "deepseek/deepseek-flash": "deepseek::deepseek-flash",
+  "deepseek/deepseek-v4.1-flash-1017": "deepseek::deepseek-flash",
   "deepseek::deepseek-flash": "deepseek::deepseek-flash",
 };
 
