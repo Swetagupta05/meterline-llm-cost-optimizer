@@ -86,20 +86,33 @@ This log is reconstructed from the repository's Git commit history and committed
 - Redesigned the Meterline FinOps interface.
 - Updated the Part A4 rate-limit smoke test to run sequentially and synchronized its checklist.
 
-**Verification**
-- GitHub Actions CI for the latest recorded commit `6e978834618c3df0721f72bfc7487caa1c903952` completed successfully at the time it was checked for the assignment form.
+**Verification at the time**
+- The application commit passed CI when checked for the assignment form.
 - A successful CI run does not establish that all external production integrations are healthy. See `docs/LIVE_CHECKLIST.md` for live checks.
 
 ## Work still requiring human verification
 
 The following items must not be represented as complete without evidence:
 - Three genuine customer conversations with people who pay for LLM APIs; see `CUSTOMER_CONVERSATIONS.md`.
-- Personal retrospective answers and self-assessment; see `RETRO.md`.
+- Exact verbatim early intake prompt/output pair is not preserved; the retrospective records the observed ambiguity and implemented safeguards without inventing a transcript.
 - Production database connectivity and end-to-end checks.
 - OpenRouter and Resend production configuration and successful live requests.
 - Browser-based report sharing, email, mobile, and performance checks where not supported by recorded test evidence.
-- Screenshots and a demo recording, if required for the final README.
+- Screenshots and a demo recording, to be added after the user supplies the afternoon capture.
 
 ## Time tracking
 
 Daily working hours were not captured in the available commit metadata. No hours are inferred from commit timestamps or commit counts.
+
+
+## 22 December 2026 — Submission documentation and retrospective verification
+
+**Committed work**
+- Updated `RETRO.md` with the user's confirmed P0 scope reversal, conversational-intake challenge, approved self-ratings, and a Meterline-specific deployment verification example.
+- Added a clear index of all 14 required root documents to `README.md`.
+- Replaced machine-specific `file:///c:/...` references in `PRICING_SOURCES.md` with repository-relative links.
+- Updated build chronology and current evidence gates.
+
+**Verification**
+- GitHub Actions CI run [#47](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50943207281) passed on commit `b0f4bb9`, including lint, type-check, 17 test files / 103 tests, and production build.
+- Production service checks, customer interviews, manual calculation checks, Lighthouse results, screenshots and demo recording remain separate evidence gates.
