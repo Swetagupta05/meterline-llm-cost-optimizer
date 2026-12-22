@@ -87,9 +87,9 @@ Measured directly from repository dataset (`schemaVersion: "2.0"`, `generatedAt:
 
 ---
 
-## G. Latest CI Verification (2026-12-21)
+## G. Latest CI Verification (2026-12-22)
 
-The repository's latest main-branch commit at the time of this report, `78c1cff60c6250e1ef659d37fd12dcfe11913191`, passed GitHub Actions CI run [#36](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50878647811).
+The latest main-branch commit verified at this update, `48321deed279d1bf2009b29065360a46a149a724`, passed GitHub Actions CI run [#39](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50909280291). This run re-executed dependency installation, lint, TypeScript, tests, and the production build after the documentation updates. The latest detailed test/build measurements remain from run #36 on application-code commit `78c1cff`; the later commit changed documentation only.
 
 Verified workflow steps:
 - `npm ci` — passed
