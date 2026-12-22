@@ -41,3 +41,32 @@
 3. **API Hardening & Security Headers (`Phase 4`):** Enforce safe `Content-Type` (`415` on non-JSON) and bounded `inMemoryBuckets` pruning (`rate-limit.ts`), validate `NEXT_PUBLIC_APP_URL` in `/api/leads`, and configure HTTP security + `Cache-Control: no-store` headers in `next.config.ts`.
 4. **Structured Privacy-Safe Observability & Health States (`Phase 7`):** Create `src/lib/server/logger.ts`, wire safe structured logs + `X-Request-Id` across API routes without exposing prompts/emails/secrets/DB messages, and upgrade `/api/health` readiness state reporting.
 5. **Failure & Resilience Testing + Reports (`Phases 8–10`):** Add tests covering all hardened paths (`400`/`401`/`403`/`429`/`500`, empty choice, malformed/oversized `usage.cost`, `415`, bucket eviction, health states, log scrubbing), re-measure performance/build metrics, and write final engineering reports.
+
+
+---
+
+## Follow-up Review — 2026-12-22
+
+The findings above are the **historical pre-hardening audit**, not a list of defects that should be assumed to remain open. The current `main` branch was re-inspected against those findings.
+
+| Historical finding | Current repository evidence | Status |
+|---|---|---|
+| OpenRouter usage-cost settlement could silently strand an invalid/out-of-range amount | `src/lib/server/openrouter-intake.ts` parses and bounds provider usage cost; `src/app/api/intake/route.ts` selects conservative settlement when usage cost is missing/invalid and records structured failure categories. | **RESOLVED IN CODE; live billing still unverified** |
+| Missing HTTP security and API cache headers | `next.config.ts` now sets security headers and `Cache-Control: no-store` for API routes. | **RESOLVED IN CODE** |
+| Wrong content type and unbounded request parsing | Shared bounded JSON parsing is used by API handlers; intake explicitly returns `415` for unsupported content type. | **RESOLVED IN CODE** |
+| In-memory fallback limiter could grow without bound | `src/lib/server/rate-limit.ts` defines `MAX_IN_MEMORY_BUCKETS = 5_000` and bounds the fallback map. | **RESOLVED IN CODE; not a substitute for shared Postgres limits** |
+| Unstructured logs and missing request correlation | `src/lib/server/logger.ts` is used by health, intake, calculate, reports, and leads routes; responses attach request IDs. | **RESOLVED IN CODE** |
+| Regression coverage for edge cases | `tests/engine/invariants.test.ts` now covers the 16 deterministic fixtures, boundary invariants, and differential fuzz scenarios documented in `TESTS.md`. | **AUTOMATED COVERAGE PRESENT; four hand-check scenarios remain marked for independent manual verification** |
+| Live Postgres concurrency, RPC grants, OpenRouter billing, and Resend delivery | SQL runbooks and mocked tests exist, but the production health probe still reported `dbReachable: false`; OpenRouter and Resend were not configured in the observed deployment. | **BLOCKED / NOT VERIFIED LIVE** |
+| Dependency vulnerability status | Connected CI reported zero vulnerabilities in the recorded `npm audit` checks; repeat the audit when dependency versions change. | **PASS AT LAST RECORDED AUDIT; RECHECK ON DEPENDENCY CHANGE** |
+
+### Current release blockers
+
+1. Apply and verify Supabase migrations `0001`–`0005` against the intended production project, then run the RLS, RPC privilege, and parallel reservation checks in `scripts/concurrency-test.sql`.
+2. Configure the dedicated OpenRouter key, allowlisted intake model, and provider-side hard credit limit; test actual usage settlement.
+3. Configure Resend with a verified sender and confirm receipt of a real link-only report email.
+4. Re-run production smoke tests and confirm `GET /api/health` returns `200` with `dbReachable: true`.
+5. Complete mobile Lighthouse audits and capture real screenshots/demo video.
+6. Complete the three genuine customer interviews and the developer-authored retrospective/build-log fields.
+
+**Interpretation:** Passing local tests and CI establish code-level evidence. They do not establish live database permissions, provider billing, email delivery, or production load capacity. Keep these claims separate in recruiter-facing material.
