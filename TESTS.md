@@ -42,7 +42,18 @@
 
 Expected values in `tests/engine/fixtures.json` were computed by `scripts/reference-calc.ts` using exact `BigInt` rational arithmetic (`Rational { num, den }`, rounded half-up to micro-dollars at each stage boundary and to cents at display).
 
-**Manual Verification Required:** Independently re-check by hand `03_existing_cache_discount`, `07_multiple_workloads_summed`, `08_routing_split_partitions_correctly`, and `16_cache_expansion_with_existing_batch` (`TODO(user): verify by hand`).
+## Independent Arithmetic Cross-Check (22 December 2026)
+
+The four flagged fixture scenarios were independently recalculated from their documented inputs using decimal arithmetic, separately from the production engine and the reference-calculator implementation. This is an arithmetic review of the fixture expectations; it is not a live-provider test or a substitute for the user's final review.
+
+| Fixture | Independent calculation | Expected result | Cross-check |
+|---|---|---|---|
+| `03_existing_cache_discount` | 200M input tokens: 100M × $4 + 100M × $0.20 = $420; 50M output × $20 = $1,000. Current = $1,420. The separate 20% commitment lever saves $284. | $1,420.00 → $1,136.00; $284.00/month saved. | Matches fixture. |
+| `07_multiple_workloads_summed` | Chat: 100M × $4 + 50M × $20 = $1,400; candidate: 100M × $2 + 50M × $10 = $700. Ticket tagger: 100M × $4 + 20M × $20 = $800; candidate: 100M × $0.10 + 20M × $0.50 = $20. | $2,200.00 → $720.00; $1,480.00/month and $17,760.00/year saved. | Matches fixture. |
+| `08_routing_split_partitions_correctly` | Baseline: 200M × $4 + 50M × $20 = $1,800. Easy 40% routed workload: 80M × $0.10 + 20M × $0.50 = $18. Remaining 60% on primary: 120M × $4 + 30M × $20 = $1,080. After routing = $1,098. Downgrading that remaining 60% to the $2/$10 model gives $558 total. | $1,800.00 → $558.00; routing saves $702.00 and downgrade saves $540.00. | Matches fixture and preserves disjoint traffic partitions. |
+| `16_cache_expansion_with_existing_batch` | Input = 13,484.9761M tokens; output = 344.2899M. Existing cache baseline input rate = 6% × $0.20 + 94% × $4 = $3.772. Existing 15% batch factor = 0.925. Baseline = $53,419.79326051. New cache read = 21% × 63% = 13.23%; cache write = 21% × 12% = 2.52%; uncached = 84.25%; post-cache input rate = $3.52246. Keeping 15% batch gives $50,307.13039471555. Expanding batch to 30% gives a 0.85 factor and $46,228.17387622510. | $53,419.79 → $46,228.17; caching saves $3,112.66, incremental batch saves $4,078.96, total $7,191.62/month. | Matches fixture after cent rounding; existing cache and batch are not double-counted. |
+
+**Remaining human review:** The fixture metadata still marks these scenarios for manual review. The calculations above are an independent arithmetic cross-check, not a claim that a human reviewer has signed off or that the production database/provider integrations have been tested.
 
 | ID | Manual Check? | Inputs Summary | Formula Steps | Expected Monthly Current -> Optimized | Expected Savings (Monthly / Annual) | Lever Breakdown (Micro-USD) | Why Tested |
 |---|---|---|---|---|---|---|---|
