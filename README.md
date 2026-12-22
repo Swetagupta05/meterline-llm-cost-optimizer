@@ -14,7 +14,7 @@ Meterline is an evidence-driven LLM API cost optimizer built for engineering lea
 
 ## Engineering Verification
 
-- **Latest main-branch CI:** [GitHub Actions run #39](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50909280291) passed on commit `48321de`. It reran dependency installation, lint, TypeScript, tests, and the production build after the documentation updates. The latest recorded test output is **17 test files / 103 tests passed** (run #36, application code commit `78c1cff`).
+- **Latest main-branch CI:** [GitHub Actions run #47](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50943207281) passed on commit `b0f4bb9` (22 December 2026). The run completed dependency installation, lint, TypeScript type-checking, all tests (**17 test files / 103 tests passed**), and the Next.js production build.
 - **Engineering audit:** [ENGINEERING_AUDIT.md](ENGINEERING_AUDIT.md)
 - **Hardening report:** [ENGINEERING_HARDENING_REPORT.md](ENGINEERING_HARDENING_REPORT.md)
 - **Performance measurements and limitations:** [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md)
@@ -24,6 +24,27 @@ Meterline is an evidence-driven LLM API cost optimizer built for engineering lea
 CI passing does not mean live external integrations are verified. Supabase migration/RLS checks, OpenRouter account-level spend cap, Resend delivery, Vercel production smoke tests, and mobile Lighthouse audits remain pending until completed against the real services.
 
 ---
+
+## Required Submission Documentation (14 Files)
+
+All 14 required root-level documents are present in the repository. Each document has a distinct purpose:
+
+| File | What it covers |
+|---|---|
+| [README.md](README.md) | Product overview, setup, deployment, verification and demo entry point |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | System design, data flow, security boundaries and scaling assumptions |
+| [DEVLOG.md](DEVLOG.md) | Commit-history-based engineering chronology |
+| [BUILD_LOG.md](BUILD_LOG.md) | Day-by-day build decisions, work completed and remaining verification |
+| [RETRO.md](RETRO.md) | Technical lessons, scope decision, intake learning and self-assessment |
+| [TESTS.md](TESTS.md) | Automated test inventory, engine fixtures and manual verification cases |
+| [PRICING_SOURCES.md](PRICING_SOURCES.md) | Provider pricing references, dates and discount-stacking evidence |
+| [MODEL_TIERS.md](MODEL_TIERS.md) | Model eligibility tiers, capability gates and benchmark limitations |
+| [PROMPTS.md](PROMPTS.md) | Runtime intake prompt, schema and LLM safety boundary |
+| [GTM.md](GTM.md) | Target customer, trigger events and first-user acquisition assumptions |
+| [UNIT_ECONOMICS.md](UNIT_ECONOMICS.md) | Explicit financial assumptions, CAC, LTV and break-even arithmetic |
+| [CUSTOMER_CONVERSATIONS.md](CUSTOMER_CONVERSATIONS.md) | Interview protocol and records to complete only after real conversations |
+| [LANDING_COPY.md](LANDING_COPY.md) | Product messaging, FAQ and clearly labelled mock social proof |
+| [METRICS.md](METRICS.md) | North Star metric, funnel measures and instrumentation plan |
 
 ## Quick Start (Local Development)
 
