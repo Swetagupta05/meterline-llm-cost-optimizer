@@ -14,7 +14,7 @@ Meterline is an evidence-driven LLM API cost optimizer built for engineering lea
 
 ## Engineering Verification
 
-- **Latest main-branch CI:** [GitHub Actions run #47](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50943207281) passed on commit `b0f4bb9` (22 December 2026). The run completed dependency installation, lint, TypeScript type-checking, all tests (**17 test files / 103 tests passed**), and the Next.js production build.
+- **Recorded CI evidence:** [GitHub Actions run #48](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50943849970) passed on commit `d5511c6` (22 December 2026). It completed dependency installation, lint, TypeScript type-checking, all tests (**17 test files / 103 tests passed**), and the Next.js production build. CI validates the committed code; it does not replace live-service checks.
 - **Engineering audit:** [ENGINEERING_AUDIT.md](ENGINEERING_AUDIT.md)
 - **Hardening report:** [ENGINEERING_HARDENING_REPORT.md](ENGINEERING_HARDENING_REPORT.md)
 - **Performance measurements and limitations:** [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md)
