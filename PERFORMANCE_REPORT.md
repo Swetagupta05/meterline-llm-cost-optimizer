@@ -1,7 +1,7 @@
 # Performance Report — Meterline LLM Cost Optimizer
 
 **Updated:** 2026-12-22  
-**Latest reproducible verification:** GitHub Actions CI run [#36](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50878647811), commit `78c1cff60c6250e1ef659d37fd12dcfe11913191`, completed successfully on 2026-12-21.  
+**Latest main-branch CI verification:** GitHub Actions run [#39](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50909280291), commit `48321deed279d1bf2009b29065360a46a149a724`, completed successfully on 2026-12-21. This was a documentation-only commit; the detailed test count and build-size measurements below are from run #36 on the unchanged application-code commit `78c1cff`.  
 **Methodology:** CI ran `npm ci`, `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build` on Node.js 22 / Ubuntu. The production build and test counts below are taken from that workflow's actual logs. Live Vercel edge TTFB, mobile Lighthouse, and production integration health remain **NOT VERIFIED**.
 
 ---
