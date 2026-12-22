@@ -106,7 +106,22 @@ flowchart LR
 
 ## Scaling to 10,000 Reports / Day
 
-1. **Catalogue caching**: Serve verified catalog snapshots from immutable edge/memory cache keyed by `snapshot_id` so report generation performs zero runtime external API calls.
-2. **Database efficiency**: Index `reports(id)` UUIDs, store normalized workload + engine output in validated `jsonb`, and isolate write-heavy `rate_limits` / budget ledger updates via atomic Postgres RPCs.
-3. **Async side effects**: Keep report calculation synchronous and deterministic (<10ms), while offloading transactional emails (Resend) to a lightweight retry queue if volume warrants.
-4. **LLM cost protection**: Enforce atomic pre-request budget reservations on `/api/intake` so traffic spikes fail gracefully to the zero-cost manual form without exceeding the daily budget.
+This is a capacity design, not a claim that the current Vercel/Supabase deployment has been load-tested at this volume.
+
+### Explicit sizing assumptions
+
+- **Daily volume:** 10,000 saved reports/day = about 0.116 report writes/second averaged over 24 hours.
+- **Burst envelope:** A 10× peak factor gives roughly 1.2 report writes/second. Production sizing must use measured burst traffic, not the daily average alone.
+- **Snapshot storage scenario:** At an illustrative 10 KB per immutable report row (including JSON payload and excluding indexes/WAL/backups), 10,000 reports/day is about 100 MB/day or 36.5 GB/year before database overhead. Actual row sizes must be measured from representative snapshots.
+- **AI budget:** The global $5/day intake cap is intentionally independent of report volume; AI extraction must degrade to manual entry when the cap or provider is unavailable.
+
+### Architecture and operational controls
+
+1. **Stateless web tier:** Keep Next.js route handlers stateless. Store durable state in Postgres; do not rely on per-instance memory for shared rate limits, budget enforcement, report IDs, or email delivery state.
+2. **Catalogue delivery:** Bundle a verified catalogue snapshot with the deployment and key any future CDN/cache by immutable catalogue version/hash. Report creation must not call pricing providers synchronously.
+3. **Database access:** Keep UUID lookup indexed and use bounded JSONB snapshots. Use Supabase connection pooling for serverless traffic; avoid one long-lived connection per invocation. Measure query plans and add indexes only for observed filter/sort paths.
+4. **Atomic controls:** Keep budget reservations, rate-limit increments, and idempotency in Postgres RPCs/transactions. Test concurrent calls at the peak envelope and ensure lock contention does not cause unbounded retries.
+5. **Side-effect isolation:** Report calculation and persistence return the saved report; email delivery should move to a durable queue/outbox with bounded retries and idempotency before operating at sustained high volume. Do not claim this queue exists in the current MVP.
+6. **Caching and privacy:** Public report pages may be cached only by immutable report ID and must remain `noindex`; private leads, rate limits, budget state, and health responses remain `no-store`. Never cache authenticated admin responses in a shared cache.
+7. **Observability and backpressure:** Track request latency/error rate, DB pool saturation, RPC conflicts, report write latency, email queue age, and OpenRouter reserved/spent amounts without logging prompts, email addresses, or secrets. Apply bounded timeouts and return clear retry/manual-fallback states under overload.
+8. **Load-test gate:** Before claiming 10,000/day readiness, run a representative test with burst traffic, realistic snapshot sizes, report reads/writes, and concurrent RPC reservations. Record p50/p95/p99 latency, error rate, DB CPU/connection use, and queue depth. No such production load test is currently claimed.
