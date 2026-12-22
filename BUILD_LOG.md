@@ -64,7 +64,7 @@
 
 ## Day 8 — 2026-12-22
 **Hours worked:** Not recorded in the available evidence.
-**Shipped today:** Updated the retrospective using the user's confirmed P0 scope decision, conversational-intake observation and approved self-ratings. Reworked the AI-tooling reflection to describe the Meterline-specific Vercel/Supabase readiness issue accurately. Added an index for all 14 required root documents in `README.md` and replaced machine-specific local file links in `PRICING_SOURCES.md` with repository-relative links.
+**Shipped today:** Updated the retrospective using the user's confirmed P0 scope decision, conversational-intake observation and approved self-ratings. Reworked the AI-tooling reflection to describe the Meterline-specific Vercel/Supabase readiness issue accurately. Added an index for all 14 required root documents in `README.md`, replaced machine-specific local file links in `PRICING_SOURCES.md` with repository-relative links, and documented independent decimal-arithmetic cross-checks for the four flagged engine fixtures in `TESTS.md`.
 **Verification:** GitHub Actions CI run [#47](https://github.com/Swetagupta05/meterline-llm-cost-optimizer/actions/runs/50943207281) passed on commit `b0f4bb9`: dependency installation, lint, TypeScript type-check, 17 test files / 103 tests, and Next.js production build. This is automated repository verification, not proof of live third-party integrations.
 
 
