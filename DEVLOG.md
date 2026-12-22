@@ -111,6 +111,7 @@ Daily working hours were not captured in the available commit metadata. No hours
 - Updated `RETRO.md` with the user's confirmed P0 scope reversal, conversational-intake challenge, approved self-ratings, and a Meterline-specific deployment verification example.
 - Added a clear index of all 14 required root documents to `README.md`.
 - Replaced machine-specific `file:///c:/...` references in `PRICING_SOURCES.md` with repository-relative links.
+- Added an independent decimal-arithmetic cross-check of the four flagged engine fixtures to `TESTS.md`, documenting the calculations and expected results without claiming human sign-off.
 - Updated build chronology and current evidence gates.
 
 **Verification**
